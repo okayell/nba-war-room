@@ -1,0 +1,11 @@
+{
+  "source": "okayell/okayell.github.io",
+  "db_file": "nba_betting.db",
+  "seed_file": "seed-nba.db.xz",
+  "games_min_tw_date": "2026-10-21",
+  "games_max_tw_date": "2026-12-24",
+  "games_count": 453,
+  "raw_bytes": 12128256,
+  "compressed_bytes": 1868100,
+  "created_at_utc": "2026-12-29T12:15:38Z"
+}

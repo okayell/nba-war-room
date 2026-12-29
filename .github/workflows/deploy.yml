@@ -1,0 +1,108 @@
+name: NBA War Room Auto Update & Deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:  # GitHub cron 使用 UTC（台灣時間 = UTC + 8）
+    - cron: '40 22 * * *'   # 06:40 TW — 賽前傷兵／先發
+    - cron: '40 3 * * *'    # 11:40 TW — 賽果與 boxscore
+    - cron: '15 6 * * *'    # 14:15 TW — 完整對獎＋模型進化
+    - cron: '2 10 * * *'    # 18:02 TW — 18:00 初盤擷取＋第一輪解盤
+    - cron: '30 10 * * *'   # 18:30 TW — 初盤補抓備援
+    - cron: '3 15 * * *'    # 23:03 TW — 23:00 尾盤定盤＋盤勢變化二輪重析
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '執行模式（auto = 依時段自動判斷；update = 立即抓資料；odds = 抓盤口；rebuild = 只重編網頁）'
+        default: auto
+        type: choice
+        options: [auto, update, odds, rebuild]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nba-war-room-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Taipei
+    outputs:
+      deploy: ${{ steps.run.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Restore SQLite history cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .arena_cache
+          key: nba-war-room-db-v1-${{ github.run_id }}
+          restore-keys: nba-war-room-db-v1-
+
+      - name: Build / update NBA War Room
+        id: run
+        env:
+          GITHUB_CRON_SCHEDULE: ${{ github.event.schedule || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode || 'auto' }}
+        run: |
+          mkdir -p data _site
+          CACHE_HIT=false
+          if [ -f .arena_cache/nba_betting.db ] && [ "$(stat -c%s .arena_cache/nba_betting.db)" -ge 4096 ]; then
+            cp .arena_cache/nba_betting.db data/nba_betting.db
+            CACHE_HIT=true
+          fi
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$CACHE_HIT" = "true" ]; then
+            EFF_MODE=rebuild
+          elif [ "$EVENT_NAME" = "push" ] && [ "$CACHE_HIT" = "false" ]; then
+            EFF_MODE=auto
+          else
+            EFF_MODE="$INPUT_MODE"
+          fi
+
+          echo "[workflow] event=$EVENT_NAME cache_hit=$CACHE_HIT eff_mode=$EFF_MODE schedule=$GITHUB_CRON_SCHEDULE"
+          python3 ci_update.py --mode "$EFF_MODE" --out _site || true
+
+          if [ "$EVENT_NAME" = "push" ] && [ ! -f _site/index.html ]; then
+            echo "[workflow] initial push auto update did not produce _site/index.html; falling back to rebuild from seed"
+            python3 ci_update.py --mode rebuild --out _site
+          fi
+
+          if [ -f data/nba_betting.db ] && [ "$(stat -c%s data/nba_betting.db)" -ge 4096 ]; then
+            mkdir -p .arena_cache
+            cp data/nba_betting.db .arena_cache/nba_betting.db
+          fi
+
+      - name: Save SQLite history cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .arena_cache
+          key: nba-war-room-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.run.outputs.deploy == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.DS_Store
+_site/
+_work/
+.arena_cache/
+dist/
+data/nba_betting.db
+data/nba_betting.db-wal
+data/nba_betting.db-shm
+data/snapshot.json
+data/updater.lock
+data/release_baseline.json
