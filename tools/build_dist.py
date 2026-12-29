@@ -122,8 +122,8 @@ def is_stale() -> bool:
 
 
 _SIMPLE_DROP_TOP_KEYS: frozenset[str] = frozenset((
-    'daily_parlays', 'player_stats', 'stat_leaders', 'team_trad_stats',
-    'injuries', 'news', 'evolution',
+    'daily_parlays', 'stat_leaders', 'team_trad_stats',
+    'news', 'evolution',
 ))
 
 

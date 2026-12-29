@@ -293,10 +293,10 @@
         </div>
 
         <div class="gc-teams">
-          <div class="tm-side away">
+          <div class="tm-side away tm-link" data-team-link="${NBA.esc(a.abbr)}" title="點擊查看 ${NBA.esc(a.zh)} 球隊戰績、運彩過盤與球員數據">
             <img decoding="async" class="tm-logo" src="${NBA.esc(a.logo)}" alt="${NBA.esc(a.zh)}" loading="lazy">
             <div style="min-width:0">
-              <div class="tm-name">${NBA.esc(a.zh)} <span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(a.abbr)}</span></div>
+              <div class="tm-name">${NBA.esc(a.zh)} <span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(a.abbr)} ›</span></div>
               <div class="tm-meta">
                 <span>戰績 ${NBA.esc(g.away_record || a.record)} (客 ${NBA.esc(a.road_record || '-')})</span>
                 <span>過盤 ${a.ats_w || 0}-${a.ats_l || 0}</span>
@@ -311,10 +311,10 @@
               : `<div class="vs-tag">客 @ 主</div>`}
           </div>
 
-          <div class="tm-side home">
+          <div class="tm-side home tm-link" data-team-link="${NBA.esc(h.abbr)}" title="點擊查看 ${NBA.esc(h.zh)} 球隊戰績、運彩過盤與球員數據">
             <img decoding="async" class="tm-logo" src="${NBA.esc(h.logo)}" alt="${NBA.esc(h.zh)}" loading="lazy">
             <div style="min-width:0">
-              <div class="tm-name"><span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(h.abbr)}</span> ${NBA.esc(h.zh)}</div>
+              <div class="tm-name"><span style="font-weight:600;font-size:12px;color:#64748b">‹ ${NBA.esc(h.abbr)}</span> ${NBA.esc(h.zh)}</div>
               <div class="tm-meta">
                 ${hRest ? `<span class="chip ${hRest.includes('⚠️') ? 'warn' : 'muted'}">${NBA.esc(hRest)}</span>` : ''}
                 <span>過盤 ${h.ats_w || 0}-${h.ats_l || 0}</span>

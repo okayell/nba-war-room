@@ -81,9 +81,9 @@
           </td>
           <td>
             <div style="display:flex;align-items:center;gap:6px;font-weight:700;flex-wrap:wrap">
-              <span>${NBA.esc(a.zh)}</span>
+              <span class="tm-link" data-team-link="${NBA.esc(a.abbr)}" style="color:#1d4ed8">${NBA.esc(a.zh)}</span>
               <span style="color:#0f172a;background:#f1f5f9;padding:2px 7px;border-radius:6px">${g.away_score} : ${g.home_score}</span>
-              <span>${NBA.esc(h.zh)}</span>
+              <span class="tm-link" data-team-link="${NBA.esc(h.abbr)}" style="color:#1d4ed8">${NBA.esc(h.zh)}</span>
               <button type="button" class="btn btn-soft btn-sm" data-boxscore-gid="${NBA.esc(g.game_id)}" style="padding:2px 7px;font-size:11.5px">📊 球員數據</button>
             </div>
             <div style="font-size:11px;color:#64748b;margin-top:2px">
@@ -196,7 +196,7 @@
           <thead>
             <tr>
               <th>排名</th>
-              <th>球隊</th>
+              <th>球隊（點擊看戰績＆過盤）</th>
               <th>分區</th>
               <th class="${thCls('win_pct')}" data-rkesort="win_pct" title="點擊依例行賽勝率排序">例行賽戰績${arrow('win_pct')}</th>
               <th class="${thCls('diff')}" data-rkesort="diff" title="點擊依場均淨勝分排序">場均得分 / 失分 (淨勝)${arrow('diff')}</th>
@@ -218,10 +218,10 @@
               <tr>
                 <td><strong>#${i + 1}</strong></td>
                 <td>
-                  <div style="display:flex;align-items:center;gap:8px">
+                  <div class="tm-link" data-team-link="${NBA.esc(t.abbr)}" style="display:flex;align-items:center;gap:8px;color:#1d4ed8">
                     <img loading="lazy" decoding="async" src="${NBA.esc(t.logo)}" alt="" style="width:24px;height:24px;object-fit:contain">
                     <strong>${NBA.esc(t.zh)}</strong>
-                    <span style="color:#64748b;font-size:12px">${NBA.esc(t.abbr)}</span>
+                    <span style="color:#64748b;font-size:12px">${NBA.esc(t.abbr)} ›</span>
                   </div>
                 </td>
                 <td>${t.conf === 'East' ? '東區' : '西區'}</td>

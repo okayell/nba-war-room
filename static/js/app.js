@@ -36,6 +36,11 @@
       resultsTeamSort: 'ats_pct',
       resultsTeamDir: 'desc',
       resultsTeamConf: 'ALL',
+      activeTeam: 'LAL',
+      teamTab: 'games',
+      teamGameId: '',
+      teamBoxSide: 'BOTH',
+      teamRosterSort: 'pts',
     },
   });
 
@@ -332,7 +337,7 @@
       return `
         <tr>
           <td class="left sticky-pl" style="left:0;min-width:170px">
-            <span style="font-weight:700;color:#0f172a">${NBA.esc(r[1])}</span>
+            <span class="pl-link" data-player-id="${NBA.esc(r[0])}" style="font-weight:700;color:#1d4ed8">${NBA.esc(r[1])}</span>
             ${r[3] ? `<span style="color:#94a3b8;font-size:11px">#${NBA.esc(r[3])}</span>` : ''}
             ${r[2] ? `<span style="color:#64748b;font-size:11px;margin-left:3px">${NBA.esc(r[2])}</span>` : ''}
           </td>
@@ -366,8 +371,9 @@
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
           <div style="display:flex;align-items:center;gap:8px">
             <img loading="lazy" decoding="async" src="${NBA.esc(tm.logo)}" alt="" style="width:28px;height:28px;object-fit:contain">
-            <strong style="font-size:15px">${NBA.esc(tm.city_zh || '')} ${NBA.esc(tm.zh)} (${NBA.esc(teamAbbr)})</strong>
+            <strong class="tm-link" data-team-link="${NBA.esc(teamAbbr)}" style="font-size:15px">${NBA.esc(tm.city_zh || '')} ${NBA.esc(tm.zh)} (${NBA.esc(teamAbbr)})</strong>
           </div>
+          <span style="font-size:12px;color:#64748b">點擊球員姓名可查看個人整季逐場明細</span>
         </div>
         <div class="nba-tbl-wrap standalone">
           <table class="nba-stats-tbl">
@@ -454,12 +460,12 @@
         <div class="card" style="background:#f8fafc;padding:12px 16px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
+              <span class="tm-link" data-team-link="${NBA.esc(g.away_abbr)}" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
                 <img loading="lazy" decoding="async" src="${NBA.esc(a.logo)}" alt="" style="width:28px;height:28px;object-fit:contain">
                 ${NBA.esc(a.zh)}
               </span>
               <span style="font-size:21px;font-weight:900;background:#fff;padding:2px 12px;border-radius:8px;border:1px solid #cbd5e1">${g.away_score ?? '—'} : ${g.home_score ?? '—'}</span>
-              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
+              <span class="tm-link" data-team-link="${NBA.esc(g.home_abbr)}" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
                 ${NBA.esc(h.zh)}
                 <img loading="lazy" decoding="async" src="${NBA.esc(h.logo)}" alt="" style="width:28px;height:28px;object-fit:contain">
               </span>
@@ -1166,6 +1172,16 @@
     const hash = (window.location.hash || '#/picks').replace(/^#\/?/, '');
     const parts = hash.split('?')[0].split('/').filter(Boolean);
     const route = parts[0] || 'picks';
+    const sub = (parts[1] || '').toUpperCase();
+    if (route === 'team' && sub && NBA.teamMap[sub]) {
+      if (NBA.state.activeTeam !== sub) {
+        NBA.state.activeTeam = sub;
+        NBA.state.teamGameId = '';
+      }
+      if (parts[2] && ['games', 'roster'].includes(parts[2].toLowerCase())) {
+        NBA.state.teamTab = parts[2].toLowerCase();
+      }
+    }
     if (route === 'results' && parts[1]) {
       const rtab = parts[1].toLowerCase();
       if (['ledger', 'teams'].includes(rtab)) {
@@ -1432,6 +1448,28 @@
         NBA.openGameBoxscoreModal(boxBtn.getAttribute('data-boxscore-gid'));
         return true;
       }
+      const plEl = targetEl.closest('[data-player-id]');
+      if (plEl) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        NBA.openPlayerModal(plEl.getAttribute('data-player-id'));
+        return true;
+      }
+      const tmEl = targetEl.closest('[data-team-link]');
+      if (tmEl) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        const ab = (tmEl.getAttribute('data-team-link') || '').toUpperCase();
+        if (ab) {
+          NBA.closeModal();
+          NBA.state.activeTeam = ab;
+          NBA.state.teamGameId = '';
+          if (window.location.hash === `#/team/${ab}`) {
+            NBA.render();
+          } else {
+            window.location.hash = `#/team/${ab}`;
+          }
+        }
+        return true;
+      }
       const rtabBtn = targetEl.closest('[data-rtab]');
       if (rtabBtn) {
         if (ev) ev.preventDefault();
@@ -1476,6 +1514,20 @@
         NBA.render();
         return true;
       }
+      const ttabBtn = targetEl.closest('[data-ttab]');
+      if (ttabBtn) {
+        if (ev) ev.preventDefault();
+        NBA.state.teamTab = ttabBtn.getAttribute('data-ttab');
+        NBA.render();
+        return true;
+      }
+      const bsideBtn = targetEl.closest('[data-bside]');
+      if (bsideBtn) {
+        if (ev) ev.preventDefault();
+        NBA.state.teamBoxSide = bsideBtn.getAttribute('data-bside');
+        NBA.render();
+        return true;
+      }
       const dtBtn = targetEl.closest('[data-dt]');
       if (dtBtn) {
         if (ev) ev.preventDefault();
@@ -1493,7 +1545,7 @@
       return false;
     };
 
-    const TAB_SEL = '[data-rtab],[data-rkefilter],[data-rkesort],[data-rkeconf],[data-dt],[data-pf]';
+    const TAB_SEL = '[data-rtab],[data-rkefilter],[data-rkesort],[data-rkeconf],[data-ttab],[data-bside],[data-dt],[data-pf]';
     let _pDownTarget = null;
     let _pClickFired = false;
     document.addEventListener('click', (ev) => {
