@@ -133,26 +133,6 @@
         </div>`
       : `<div class="inj-strip" style="color:#16a34a;font-size:12px">✅ 雙方核心主將目前皆無重大傷兵報告</div>`;
 
-    // Projected Starters Drawer
-    let lineupHtml = '';
-    if (g.lineup && ((g.lineup.away_starters || []).length || (g.lineup.home_starters || []).length)) {
-      const lu = g.lineup;
-      lineupHtml = `
-        <details style="font-size:12px;color:#475569">
-          <summary style="cursor:pointer;font-weight:700;color:#2563eb">📋 查看雙方預計先發五人名單 ${lu.away_confirmed || lu.home_confirmed ? '（已確認先發）' : '（RotoWire 預測）'}</summary>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-top:8px;background:#f8fafc;padding:9px 11px;border-radius:8px;border:1px solid #e2e8f0">
-            <div>
-              <strong>${NBA.esc(a.zh)} 先發：</strong>
-              <div style="margin-top:4px">${(lu.away_starters || []).map((s) => `${NBA.esc(s.pos)} ${NBA.esc(s.player)}${s.tag ? ` <span class="chip warn">${NBA.esc(s.tag)}</span>` : ''}`).join(' · ')}</div>
-            </div>
-            <div>
-              <strong>${NBA.esc(h.zh)} 先發：</strong>
-              <div style="margin-top:4px">${(lu.home_starters || []).map((s) => `${NBA.esc(s.pos)} ${NBA.esc(s.player)}${s.tag ? ` <span class="chip warn">${NBA.esc(s.tag)}</span>` : ''}`).join(' · ')}</div>
-            </div>
-          </div>
-        </details>`;
-    }
-
     // Factor Breakdown Drawer
     const atsContribs = Object.entries((fac.ats_contribs || {})).filter(([, v]) => Math.abs(v) >= 0.05);
     const ouContribs = Object.entries((fac.ou_contribs || {})).filter(([, v]) => Math.abs(v) >= 0.05);
@@ -249,23 +229,41 @@
         </div>`
       : '';
 
-    const stChip = g.status === 'FINAL'
-      ? `<span class="chip muted">已完賽 Final</span>`
-      : (g.status === 'IN_PROGRESS' || g.status === 'LIVE')
-      ? `<span class="chip bad">🔴 比賽進行中 · ${NBA.esc(g.status_detail || '')}</span>`
-      : `<span class="chip info">🕒 台灣 ${NBA.esc(String(g.tipoff_tw || '').slice(5))} 開打</span>`;
-
     const lockStr = String(g.odds_locked_tw || '');
     const isEarlyStage = lockStr.includes('初盤') || lockStr.includes('18:00');
     const lm = fac.line_move || {};
-    const lockBadge = lockStr
-      ? `<span class="chip ${isEarlyStage ? 'warn' : 'info'}" title="每日 18:00 先抓初盤做第一輪分析，23:00 再抓尾盤比對 5 小時盤勢變化做第二輪分析並鎖定對獎">${isEarlyStage ? '🕕' : '🕚'} ${NBA.esc(lockStr)}</span>`
+
+    // Compact move badges for recommendation cells
+    let spMoveTag = '';
+    if (spHome != null && g.open_spread_home != null) {
+      const jump = Math.abs(Number(g.open_spread_home) - Number(spHome));
+      if (jump >= 0.5 && !(jump >= 5.0 && ((Number(g.open_spread_home) * Number(spHome) < 0) || jump >= 7.0))) {
+        spMoveTag = `<span class="pick-move-tag" title="18:00 初盤 ${NBA.fmtSpread(g.open_spread_home)} → ${isEarlyStage ? '目前盤' : '23:00 定盤'} ${NBA.fmtSpread(spHome)}">盤 ${NBA.fmtSpread(g.open_spread_home)}→${NBA.fmtSpread(spHome)}</span>`;
+      }
+    }
+    let totMoveTag = '';
+    if (g.close_total && g.open_total) {
+      const tjump = Math.abs(Number(g.close_total) - Number(g.open_total));
+      if (tjump >= 0.5 && tjump < 8.0) {
+        totMoveTag = `<span class="pick-move-tag" title="18:00 初盤 ${g.open_total} → ${isEarlyStage ? '目前盤' : '23:00 定盤'} ${g.close_total}">盤 ${g.open_total}→${g.close_total}</span>`;
+      }
+    }
+
+    const stChip = g.status === 'FINAL'
+      ? `<span class="chip muted">已完賽</span>`
+      : (g.status === 'IN_PROGRESS' || g.status === 'LIVE')
+      ? `<span class="chip bad">🔴 進行中 · ${NBA.esc(g.status_detail || '')}</span>`
+      : `<span class="chip info">🕒 ${NBA.esc(String(g.tipoff_tw || '').slice(5))}</span>`;
+
+    const lockShort = lockStr
+      ? (isEarlyStage ? '🕕 18:00 初盤' : lockStr.includes('歷史') ? '📦 歷史封存盤' : '🕚 23:00 定盤')
       : spHome != null
-      ? `<span class="chip info" title="每日 18:00 初盤首析 → 23:00 尾盤變盤二析">🕕 二階段抓盤（18:00 初盤／23:00 定盤）</span>`
-      : `<span class="chip warn" title="將於每日 18:00 先抓初盤首析，23:00 再抓尾盤依變盤重析">⏳ 等待 18:00 初盤／23:00 定盤</span>`;
+      ? '🕕 已開盤'
+      : '⏳ 待開盤';
+    const lockBadge = `<span class="chip ${!lockStr && spHome == null ? 'warn' : isEarlyStage ? 'warn' : 'info'}" title="${NBA.esc(lockStr || '每日 18:00 初盤 / 23:00 定盤')} · 美東 ${NBA.esc(g.et_date.slice(5))} · 盤口來源 ${NBA.esc(g.odds_provider || 'DraftKings')}">${lockShort}</span>`;
 
     const frozenBadge = fzAny
-      ? `<span class="chip frozen" title="已於 ${NBA.esc(fzAny.frozen_at)} 依 23:00 定盤凍結（${NBA.esc(fzAny.model_version)}），後續模型改版不改寫此紀錄">🧊 23:00 預測已凍結</span>`
+      ? `<span class="chip frozen" title="已於 ${NBA.esc(fzAny.frozen_at)} 依 23:00 定盤凍結（${NBA.esc(fzAny.model_version)}），後續模型改版不改寫此紀錄">🧊 已凍結</span>`
       : '';
 
     const fmtFrozenDiff = (fz, curTier, curSide, mkt) => {
@@ -280,16 +278,142 @@
       return `<div class="fz-note">🧊 23:00 凍結版：${NBA.esc(tLbl)} ${NBA.esc(sLbl)}（Edge +${Number(fz.edge || 0).toFixed(2)}${NBA.esc(rLbl)}）</div>`;
     };
 
+    const pretipHtml = p.pretipoff && (p.pretipoff.events || []).length
+      ? `<div style="margin-top:6px;padding:6px 9px;border-radius:6px;background:#fefce8;border:1px solid #fde047;color:#854d0e;font-size:11.5px"><strong>⏰ 06:40 賽前臨場重析（不改動 23:00 凍結帳本）：</strong>${p.pretipoff.events.map((ev) => {
+          const actMap = { NEW_PICK: '🆕 新解鎖補單', UPGRADED: '⬆️ 升格強推', DOWNGRADED: '⚠️ 臨場降級警戒', FLIPPED: '🔄 盤勢反轉警示' };
+          const mLbl = ev.market === 'ATS' ? '讓分' : '大小分';
+          const sideLbl = ev.market === 'ATS' ? (ev.live_pick === 'HOME' ? h.zh : ev.live_pick === 'AWAY' ? a.zh : '觀望') : (ev.live_pick === 'OVER' ? '大分' : ev.live_pick === 'UNDER' ? '小分' : '觀望');
+          return `${actMap[ev.action] || ev.action}【${mLbl} ${sideLbl} ${ev.live_tier} (Edge +${Number(ev.live_edge || 0).toFixed(2)})】`;
+        }).join(' · ')}</div>`
+      : '';
+
+    const reanalysisHtml = lm.reanalysis_zh
+      ? `<div style="padding:7px 10px;border-radius:8px;background:${Math.abs(Number(lm.spread_delta_home || 0)) >= 0.5 || Math.abs(Number(lm.total_delta || 0)) >= 0.5 ? '#eff6ff' : '#f8fafc'};border:1px solid ${Math.abs(Number(lm.spread_delta_home || 0)) >= 0.5 || Math.abs(Number(lm.total_delta || 0)) >= 0.5 ? '#bfdbfe' : '#e2e8f0'};font-size:12px;color:#1e3a8a;line-height:1.5">${NBA.esc(lm.reanalysis_zh)}</div>`
+      : '';
+
+    const rationaleContentHtml = `
+      <div class="rationale-bar">
+        <strong>💡 關鍵解盤依據：</strong>${NBA.esc(p.rationale_zh || '等待開盤後產生解盤依據')}
+        ${(p.guardrails || []).length ? `<div style="margin-top:4px;color:#b45309;font-size:11.5px">🛡️ 防呆護欄：${NBA.esc(p.guardrails.join('；'))}</div>` : ''}
+        ${pretipHtml}
+      </div>`;
+
+    const oddsStripHtml = `
+      <div class="odds-strip">
+        <div class="odds-col">
+          <div class="odds-lbl">讓分盤 · ${isEarlyStage ? '18:00 初盤' : '18:00→23:00'}</div>
+          <div class="odds-main">${spHome != null ? `主 ${NBA.esc(h.zh)} ${NBA.fmtSpread(spHome)} / 客 ${NBA.fmtSpread(spAway)}` : '等待開盤'}</div>
+          ${renderSpreadMove(g.open_spread_home, spHome, h.zh, a.zh, lockStr)}
+        </div>
+        <div class="odds-col">
+          <div class="odds-lbl">大小分 · ${isEarlyStage ? '18:00 初盤' : '18:00→23:00'}</div>
+          <div class="odds-main">${g.close_total ? `${g.close_total} 分` : '等待開盤'} ${g.over_odds ? `<span style="font-size:11px;font-weight:600;color:#64748b">(大${NBA.fmtOdds(g.over_odds)}/小${NBA.fmtOdds(g.under_odds)})</span>` : ''}</div>
+          ${renderTotalMove(g.open_total, g.close_total, lockStr)}
+        </div>
+        <div class="odds-col">
+          <div class="odds-lbl">獨贏賠率 ＆ BPI</div>
+          <div class="odds-main">${g.home_ml != null ? `客 ${NBA.fmtOdds(g.away_ml)} / 主 ${NBA.fmtOdds(g.home_ml)}` : '待更新'}</div>
+          <div class="odds-sub">${g.bpi_home_win_pct != null ? `ESPN BPI：主勝 ${g.bpi_home_win_pct}% · 客勝 ${(100 - g.bpi_home_win_pct).toFixed(1)}%` : `模型預估：${fac.away_proj_ppg || '-'} : ${fac.home_proj_ppg || '-'}`}</div>
+        </div>
+      </div>`;
+
+    const lineupInlineHtml = (g.lineup && ((g.lineup.away_starters || []).length || (g.lineup.home_starters || []).length))
+      ? `<div style="background:#f8fafc;padding:9px 11px;border-radius:8px;border:1px solid #e2e8f0;font-size:12px;color:#334155">
+          <div style="font-weight:800;color:#0f172a;margin-bottom:6px">📋 雙方預計先發五人 ${g.lineup.away_confirmed || g.lineup.home_confirmed ? '（已確認先發）' : '（RotoWire 預測）'}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px">
+            <div><strong>${NBA.esc(a.zh)}：</strong>${(g.lineup.away_starters || []).map((s) => `${NBA.esc(s.pos)} ${NBA.esc(s.player)}${s.tag ? ` <span class="chip warn">${NBA.esc(s.tag)}</span>` : ''}`).join(' · ')}</div>
+            <div><strong>${NBA.esc(h.zh)}：</strong>${(g.lineup.home_starters || []).map((s) => `${NBA.esc(s.pos)} ${NBA.esc(s.player)}${s.tag ? ` <span class="chip warn">${NBA.esc(s.tag)}</span>` : ''}`).join(' · ')}</div>
+          </div>
+        </div>`
+      : '';
+
+    const factorBarsHtml = (atsContribs.length || ouContribs.length)
+      ? `<div style="background:#f8fafc;padding:9px 11px;border-radius:8px;border:1px solid #e2e8f0">
+          <div style="font-weight:800;color:#0f172a;font-size:12px;margin-bottom:6px">📊 量化模型因子分數拆解</div>
+          <div class="fac-list" style="margin-top:0">
+            ${atsContribs.map(([k, v]) => `
+              <div class="fac-row">
+                <span>[讓分] ${NBA.esc(facLabels[k] || k)}</span>
+                <div class="fac-bar-track"><div class="fac-bar-fill" style="width:${Math.min(100, Math.abs(v) * 42)}%;background:${v >= 0 ? '#2563eb' : '#ea580c'}"></div></div>
+                <span class="num" style="font-weight:700;color:${v >= 0 ? '#1d4ed8' : '#c2410c'}">${v >= 0 ? '主' : '客'} ${NBA.fmtSigned(v, 2)}</span>
+              </div>`).join('')}
+            ${ouContribs.map(([k, v]) => `
+              <div class="fac-row">
+                <span>[大小] ${NBA.esc(facLabels[k] || k)}</span>
+                <div class="fac-bar-track"><div class="fac-bar-fill" style="width:${Math.min(100, Math.abs(v) * 38)}%;background:${v >= 0 ? '#dc2626' : '#0284c7'}"></div></div>
+                <span class="num" style="font-weight:700;color:${v >= 0 ? '#b91c1c' : '#0369a1'}">${v >= 0 ? '大' : '小'} ${NBA.fmtSigned(v, 2)}</span>
+              </div>`).join('')}
+          </div>
+        </div>`
+      : '';
+
+    // Hover Popover #1: 關鍵解盤依據 + 盤勢重析
+    const popRationaleHtml = `
+      <div class="pop-wrap">
+        <button type="button" class="gc-pill-btn">💡 解盤依據</button>
+        <div class="pop-card">
+          <div class="pop-card-title">💡 關鍵解盤依據 & 盤勢分析</div>
+          ${reanalysisHtml ? `<div style="margin-bottom:7px">${reanalysisHtml}</div>` : ''}
+          <div>${NBA.esc(p.rationale_zh || '等待開盤後產生解盤依據')}</div>
+          ${(p.guardrails || []).length ? `<div style="margin-top:6px;color:#b45309;font-size:11.5px">🛡️ 防呆護欄：${NBA.esc(p.guardrails.join('；'))}</div>` : ''}
+          ${pretipHtml}
+        </div>
+      </div>`;
+
+    // Hover Popover #2: 傷兵
+    const popInjHtml = allInj.length
+      ? `<div class="pop-wrap">
+          <button type="button" class="gc-pill-btn inj">🏥 傷兵 (${allInj.length})</button>
+          <div class="pop-card">
+            <div class="pop-card-title">🏥 傷兵與明日出賽機率</div>
+            <div class="inj-strip">
+              ${allInj.map((it) => {
+                const cls = it.play_prob_next === 0 ? '' : it.play_prob_next <= 60 ? 'gtd' : 'prob';
+                return `<span class="inj-pill ${cls}" title="${NBA.esc(it.short_comment || it.status_zh)}">${NBA.esc(it.sideZh)}·${NBA.esc(it.player_name)} (${it.play_prob_next}%)</span>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>`
+      : `<span class="gc-pill-btn ok" title="雙方核心主將目前皆無重大傷兵報告">✅ 無重大傷兵</span>`;
+
+    // Hover Popover #3: 盤口 / 銳利盤 / 裁判
+    const popMarketHtml = `
+      <div class="pop-wrap">
+        <button type="button" class="gc-pill-btn">⚡ 盤口/裁判</button>
+        <div class="pop-card">
+          <div class="pop-card-title">⚡ 盤口明細 · 銳利盤 · 裁判</div>
+          <div style="display:flex;flex-direction:column;gap:5px">
+            <div><strong>讓分：</strong>${spHome != null ? `主 ${NBA.esc(h.zh)} ${NBA.fmtSpread(spHome)} / 客 ${NBA.fmtSpread(spAway)}` : '待開盤'} ${renderSpreadMove(g.open_spread_home, spHome, h.zh, a.zh, lockStr)}</div>
+            <div><strong>大小：</strong>${g.close_total ? `${g.close_total} 分` : '待開盤'} ${g.over_odds ? `(大${NBA.fmtOdds(g.over_odds)}/小${NBA.fmtOdds(g.under_odds)})` : ''} ${renderTotalMove(g.open_total, g.close_total, lockStr)}</div>
+            <div><strong>獨贏 / BPI：</strong>${g.home_ml != null ? `客 ${NBA.fmtOdds(g.away_ml)} / 主 ${NBA.fmtOdds(g.home_ml)}` : '待更新'}${g.bpi_home_win_pct != null ? ` · BPI 主勝 ${g.bpi_home_win_pct}%` : ''}</div>
+            ${sharpParts.length ? `<div style="padding-top:5px;border-top:1px dashed #cbd5e1">${sharpParts.join('')}</div>` : ''}
+            ${refLineHtml}
+          </div>
+        </div>
+      </div>`;
+
+    const centerHtml = g.status !== 'SCHEDULED' && g.away_score != null
+      ? `<div class="score-big">${g.away_score} : ${g.home_score}</div>`
+      : spHome != null || g.close_total
+      ? `<div class="vs-line-pill" title="目前鎖定盤口（滑鼠移到下方「盤口/裁判」看完整變盤與 BPI）">
+           <div>主 ${NBA.fmtSpread(spHome)}</div>
+           <span>總 ${g.close_total || '—'}</span>
+         </div>`
+      : `<div class="vs-tag">客 @ 主</div>`;
+
     return `
       <article class="game-card ${hasStrong ? 'has-strong' : ''}">
         <div class="gc-top">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${stChip}
-            <span>美東 ${NBA.esc(g.et_date.slice(5))} · 盤口來源：${NBA.esc(g.odds_provider || 'DraftKings')}</span>
             ${lockBadge}
             ${frozenBadge}
           </div>
-          <span style="font-weight:700;color:#475569">${NBA.esc(p.model_version || '')}</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            ${g.status === 'FINAL' ? `<button type="button" class="btn btn-soft btn-sm" style="padding:2px 8px;font-size:11px" data-boxscore-gid="${NBA.esc(g.game_id)}">📊 球員數據</button>` : ''}
+            ${!NBA.isStatic && NBA.health.ai ? `<button type="button" class="btn btn-soft btn-sm" style="padding:2px 8px;font-size:11px" onclick="NBA.openAiGameDive('${NBA.esc(g.game_id)}')">🤖 AI 解盤</button>` : ''}
+            <span style="font-weight:700;color:#94a3b8" title="模型版本 ${NBA.esc(p.model_version || '')} · 盤口來源 ${NBA.esc(g.odds_provider || 'DraftKings')}">${NBA.esc(p.model_version || '')}</span>
+          </div>
         </div>
 
         <div class="gc-teams">
@@ -298,18 +422,13 @@
             <div style="min-width:0">
               <div class="tm-name">${NBA.esc(a.zh)} <span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(a.abbr)} ›</span></div>
               <div class="tm-meta">
-                <span>戰績 ${NBA.esc(g.away_record || a.record)} (客 ${NBA.esc(a.road_record || '-')})</span>
-                <span>過盤 ${a.ats_w || 0}-${a.ats_l || 0}</span>
+                <span>${NBA.esc(g.away_record || a.record)} · 過盤 ${a.ats_w || 0}-${a.ats_l || 0}</span>
                 ${aRest ? `<span class="chip ${aRest.includes('⚠️') ? 'warn' : 'muted'}">${NBA.esc(aRest)}</span>` : ''}
               </div>
             </div>
           </div>
 
-          <div class="vs-center">
-            ${g.status !== 'SCHEDULED' && g.away_score != null
-              ? `<div class="score-big">${g.away_score} : ${g.home_score}</div>`
-              : `<div class="vs-tag">客 @ 主</div>`}
-          </div>
+          <div class="vs-center">${centerHtml}</div>
 
           <div class="tm-side home tm-link" data-team-link="${NBA.esc(h.abbr)}" title="點擊查看 ${NBA.esc(h.zh)} 球隊戰績、運彩過盤與球員數據">
             <img decoding="async" class="tm-logo" src="${NBA.esc(h.logo)}" alt="${NBA.esc(h.zh)}" loading="lazy">
@@ -317,50 +436,30 @@
               <div class="tm-name"><span style="font-weight:600;font-size:12px;color:#64748b">‹ ${NBA.esc(h.abbr)}</span> ${NBA.esc(h.zh)}</div>
               <div class="tm-meta">
                 ${hRest ? `<span class="chip ${hRest.includes('⚠️') ? 'warn' : 'muted'}">${NBA.esc(hRest)}</span>` : ''}
-                <span>過盤 ${h.ats_w || 0}-${h.ats_l || 0}</span>
-                <span>戰績 ${NBA.esc(g.home_record || h.record)} (主 ${NBA.esc(h.home_record || '-')})</span>
+                <span>${NBA.esc(g.home_record || h.record)} · 過盤 ${h.ats_w || 0}-${h.ats_l || 0}</span>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="odds-strip">
-          <div class="odds-col">
-            <div class="odds-lbl">讓分盤（Spread）· ${isEarlyStage ? '18:00 初盤首析' : '18:00 初盤 → 23:00 定盤'}</div>
-            <div class="odds-main">${spHome != null ? `主 ${NBA.esc(h.zh)} ${NBA.fmtSpread(spHome)} / 客 ${NBA.fmtSpread(spAway)}` : '等待 18:00 初盤擷取'}</div>
-            ${renderSpreadMove(g.open_spread_home, spHome, h.zh, a.zh, lockStr)}
-          </div>
-          <div class="odds-col">
-            <div class="odds-lbl">大小分（Over/Under）· ${isEarlyStage ? '18:00 初盤首析' : '18:00 初盤 → 23:00 定盤'}</div>
-            <div class="odds-main">${g.close_total ? `${g.close_total} 分` : '等待 18:00 初盤擷取'} ${g.over_odds ? `<span style="font-size:11.5px;font-weight:600;color:#64748b">(大${NBA.fmtOdds(g.over_odds)}/小${NBA.fmtOdds(g.under_odds)})</span>` : ''}</div>
-            ${renderTotalMove(g.open_total, g.close_total, lockStr)}
-          </div>
-          <div class="odds-col">
-            <div class="odds-lbl">獨贏賠率 ＆ BPI 勝率</div>
-            <div class="odds-main">${g.home_ml != null ? `客 ${NBA.fmtOdds(g.away_ml)} / 主 ${NBA.fmtOdds(g.home_ml)}` : '待更新'}</div>
-            <div class="odds-sub">${g.bpi_home_win_pct != null ? `ESPN BPI：主勝 ${g.bpi_home_win_pct}% · 客勝 ${(100 - g.bpi_home_win_pct).toFixed(1)}%` : `模型預估比分：${fac.away_proj_ppg || '-'} : ${fac.home_proj_ppg || '-'}`}</div>
-          </div>
-        </div>
-
-        ${lm.reanalysis_zh ? `<div style="margin:6px 0 8px;padding:8px 11px;border-radius:8px;background:${Math.abs(Number(lm.spread_delta_home || 0)) >= 0.5 || Math.abs(Number(lm.total_delta || 0)) >= 0.5 ? '#eff6ff' : '#f8fafc'};border:1px solid ${Math.abs(Number(lm.spread_delta_home || 0)) >= 0.5 || Math.abs(Number(lm.total_delta || 0)) >= 0.5 ? '#bfdbfe' : '#e2e8f0'};font-size:12px;color:#1e3a8a;line-height:1.55">${NBA.esc(lm.reanalysis_zh)}</div>` : ''}
-
         <div class="pick-box">
           <div class="pick-cell tier-${atsWatch ? 'WATCH' : p.ats_tier}">
             <div class="pick-hdr">
-              <span>🎯 讓分盤建議</span>
+              <span>🎯 讓分建議</span>
               <div style="display:flex;gap:4px;flex-wrap:wrap">
                 ${tierBadge(p.ats_tier, atsWatch)}
-                ${fac.selective_promo && fac.selective_promo.ats ? '<span class="chip info" title="讓分 [0.50, 0.60) 且 ≥2 個獨立因子同向各 ≥0.20 分（無銳利盤反向），安全升格次推">🎯 共振升格</span>' : ''}
+                ${fac.selective_promo && fac.selective_promo.ats ? '<span class="chip info" title="讓分 [0.50, 0.60) 且 ≥2 個獨立因子同向各 ≥0.20 分（無銳利盤反向），安全升格次推">共振升格</span>' : ''}
                 ${sharpBadge(sc.ats_status, sc.ats_align, sc.ats_boost)}
-                ${p.ats_pick !== 'PASS' && fac.calibration ? (fac.calibration.ats_tw_playable ? `<span class="chip ok" title="校準勝率達台彩 1.75x 損益線 (57.14%) 以上">台彩+EV</span>` : (NBA.PUBLIC ? `<span class="chip muted" title="校準勝率未達台彩 1.75x 損益兩平門檻 (57.14%)">未達台灣運彩損益兩平門檻</span>` : `<span class="chip muted" title="僅達國際盤 52.38% 門檻，台彩 1.75x 建議觀望">僅國際盤</span>`)) : ''}
+                ${p.ats_pick !== 'PASS' && fac.calibration ? (fac.calibration.ats_tw_playable ? `<span class="chip ok" title="校準勝率達台彩 1.75x 損益線 (57.14%) 以上">台彩+EV</span>` : (NBA.PUBLIC ? `<span class="chip muted" title="校準勝率未達台彩 1.75x 損益兩平門檻 (57.14%)">未達台彩門檻</span>` : `<span class="chip muted" title="僅達國際盤 52.38% 門檻，台彩 1.75x 建議觀望">僅國際盤</span>`)) : ''}
                 ${fac.calibration && fac.calibration.clv_ats != null ? `<span class="chip ${fac.calibration.clv_ats >= 0 ? 'info' : 'warn'}" title="相較開賽前收盤線之 CLV 價差">CLV ${NBA.fmtSigned(fac.calibration.clv_ats, 1)}</span>` : ''}
                 ${g.status === 'FINAL' ? resultBadge(p.ats_result) : ''}
               </div>
             </div>
             <div class="pick-target">${NBA.esc(atsTargetTxt)}</div>
             <div class="pick-edge">
-              模型合理盤：主 ${NBA.fmtSpread(p.fair_spread_home)} · 優勢 Edge：<strong>+${Number(p.ats_edge || 0).toFixed(2)} 分</strong>
-              ${p.rec_units_ats > 0 ? ` · 建議注碼 <strong>${p.rec_units_ats}u</strong> (校準勝率 ${fac.calibration && fac.calibration.ats_win_prob ? fac.calibration.ats_win_prob : p.ats_conf}%)` : atsWatch ? ' · 實驗觀察（不計入主勝率）' : ''}
+              合理盤 主 ${NBA.fmtSpread(p.fair_spread_home)} · Edge <strong>+${Number(p.ats_edge || 0).toFixed(2)}</strong>
+              ${p.rec_units_ats > 0 ? ` · <strong>${p.rec_units_ats}u</strong> (${fac.calibration && fac.calibration.ats_win_prob ? fac.calibration.ats_win_prob : p.ats_conf}%)` : atsWatch ? ' · 次選觀察' : ''}
+              ${spMoveTag}
             </div>
             ${fmtFrozenDiff(fzAts, p.ats_tier, p.ats_pick !== 'PASS' ? p.ats_pick : p.ats_lean_side, 'ATS')}
           </div>
@@ -371,59 +470,42 @@
               <div style="display:flex;gap:4px;flex-wrap:wrap">
                 ${tierBadge(p.ou_tier, ouWatch)}
                 ${sharpBadge(sc.ou_status, sc.ou_align, sc.ou_boost)}
-                ${p.ou_pick !== 'PASS' && fac.calibration ? (fac.calibration.ou_tw_playable ? `<span class="chip ok" title="校準勝率達台彩 1.75x 損益線 (57.14%) 以上">台彩+EV</span>` : (NBA.PUBLIC ? `<span class="chip muted" title="校準勝率未達台彩 1.75x 損益兩平門檻 (57.14%)">未達台灣運彩損益兩平門檻</span>` : `<span class="chip muted" title="僅達國際盤 52.38% 門檻，台彩 1.75x 建議觀望">僅國際盤</span>`)) : ''}
+                ${p.ou_pick !== 'PASS' && fac.calibration ? (fac.calibration.ou_tw_playable ? `<span class="chip ok" title="校準勝率達台彩 1.75x 損益線 (57.14%) 以上">台彩+EV</span>` : (NBA.PUBLIC ? `<span class="chip muted" title="校準勝率未達台彩 1.75x 損益兩平門檻 (57.14%)">未達台彩門檻</span>` : `<span class="chip muted" title="僅達國際盤 52.38% 門檻，台彩 1.75x 建議觀望">僅國際盤</span>`)) : ''}
                 ${fac.calibration && fac.calibration.clv_ou != null ? `<span class="chip ${fac.calibration.clv_ou >= 0 ? 'info' : 'warn'}" title="相較開賽前收盤線之 CLV 價差">CLV ${NBA.fmtSigned(fac.calibration.clv_ou, 1)}</span>` : ''}
                 ${g.status === 'FINAL' ? resultBadge(p.ou_result) : ''}
               </div>
             </div>
             <div class="pick-target">${NBA.esc(ouTargetTxt)}</div>
             <div class="pick-edge">
-              模型預估總分：<strong>${p.pred_total != null ? Number(p.pred_total).toFixed(1) : '—'} 分</strong> · 優勢 Edge：<strong>+${Number(p.ou_edge || 0).toFixed(2)} 分</strong>
-              ${p.rec_units_ou > 0 ? ` · 建議注碼 <strong>${p.rec_units_ou}u</strong> (校準勝率 ${fac.calibration && fac.calibration.ou_win_prob ? fac.calibration.ou_win_prob : p.ou_conf}%)` : ouWatch ? ' · 實驗觀察（不計入主勝率）' : ''}
+              預估總分 <strong>${p.pred_total != null ? Number(p.pred_total).toFixed(1) : '—'}</strong> · Edge <strong>+${Number(p.ou_edge || 0).toFixed(2)}</strong>
+              ${p.rec_units_ou > 0 ? ` · <strong>${p.rec_units_ou}u</strong> (${fac.calibration && fac.calibration.ou_win_prob ? fac.calibration.ou_win_prob : p.ou_conf}%)` : ouWatch ? ' · 次選觀察' : ''}
+              ${totMoveTag}
             </div>
             ${fmtFrozenDiff(fzOu, p.ou_tier, p.ou_pick !== 'PASS' ? p.ou_pick : p.ou_lean_side, 'OU')}
           </div>
         </div>
 
-        <div class="rationale-bar">
-          <strong>💡 關鍵解盤依據：</strong>${NBA.esc(p.rationale_zh || '')}
-          ${(p.guardrails || []).length ? `<div style="margin-top:4px;color:#b45309;font-size:11.5px">🛡️ 防呆護欄啟動：${NBA.esc(p.guardrails.join('；'))}</div>` : ''}
-          ${p.pretipoff && (p.pretipoff.events || []).length ? `<div style="margin-top:5px;padding:6px 9px;border-radius:6px;background:#fefce8;border:1px solid #fde047;color:#854d0e;font-size:11.5px"><strong>⏰ 06:40 賽前臨場重析（不改動 23:00 凍結帳本）：</strong>${p.pretipoff.events.map((ev) => {
-            const actMap = { NEW_PICK: '🆕 新解鎖補單', UPGRADED: '⬆️ 升格強推', DOWNGRADED: '⚠️ 臨場降級警戒', FLIPPED: '🔄 盤勢反轉警示' };
-            const mLbl = ev.market === 'ATS' ? '讓分' : '大小分';
-            const sideLbl = ev.market === 'ATS' ? (ev.live_pick === 'HOME' ? h.zh : ev.live_pick === 'AWAY' ? a.zh : '觀望') : (ev.live_pick === 'OVER' ? '大分' : ev.live_pick === 'UNDER' ? '小分' : '觀望');
-            return `${actMap[ev.action] || ev.action}【${mLbl} ${sideLbl} ${ev.live_tier} (Edge +${Number(ev.live_edge || 0).toFixed(2)})】`;
-          }).join(' · ')}</div>` : ''}
-        </div>
-
-        ${sharpRefHtml}
-        ${injHtml}
-        ${lineupHtml}
-
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid #f1f5f9">
-          <details style="flex:1;min-width:220px;font-size:12px">
-            <summary style="cursor:pointer;font-weight:700;color:#475569">📊 展開量化模型因子分數拆解</summary>
-            <div class="fac-list">
-              ${atsContribs.map(([k, v]) => `
-                <div class="fac-row">
-                  <span>[讓分] ${NBA.esc(facLabels[k] || k)}</span>
-                  <div class="fac-bar-track"><div class="fac-bar-fill" style="width:${Math.min(100, Math.abs(v) * 42)}%;background:${v >= 0 ? '#2563eb' : '#ea580c'}"></div></div>
-                  <span class="num" style="font-weight:700;color:${v >= 0 ? '#1d4ed8' : '#c2410c'}">${v >= 0 ? '主' : '客'} ${NBA.fmtSigned(v, 2)}</span>
-                </div>`).join('')}
-              ${ouContribs.map(([k, v]) => `
-                <div class="fac-row">
-                  <span>[大小] ${NBA.esc(facLabels[k] || k)}</span>
-                  <div class="fac-bar-track"><div class="fac-bar-fill" style="width:${Math.min(100, Math.abs(v) * 38)}%;background:${v >= 0 ? '#dc2626' : '#0284c7'}"></div></div>
-                  <span class="num" style="font-weight:700;color:${v >= 0 ? '#b91c1c' : '#0369a1'}">${v >= 0 ? '大' : '小'} ${NBA.fmtSigned(v, 2)}</span>
-                </div>`).join('')}
-            </div>
-          </details>
-
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${g.status === 'FINAL' ? `<button type="button" class="btn btn-soft btn-sm" data-boxscore-gid="${NBA.esc(g.game_id)}">📊 單場球員數據</button>` : ''}
-            ${!NBA.isStatic && NBA.health.ai ? `<button type="button" class="btn btn-soft btn-sm" onclick="NBA.openAiGameDive('${NBA.esc(g.game_id)}')">🤖 AI 深度解盤</button>` : ''}
+        <div class="gc-foot">
+          <div class="gc-pills">
+            ${popRationaleHtml}
+            ${popInjHtml}
+            ${popMarketHtml}
+            ${pretipHtml ? `<span class="chip warn" title="06:40 賽前有臨場異動，請移至「解盤依據」或展開詳細查看">⏰ 06:40 異動</span>` : ''}
           </div>
         </div>
+
+        <details class="gc-details">
+          <summary><span class="gc-chev">▾</span> 展開詳細分析（盤口明細 · 先發名單 · 模型因子）</summary>
+          <div class="gc-drawer-body">
+            ${rationaleContentHtml}
+            ${reanalysisHtml}
+            ${oddsStripHtml}
+            ${sharpRefHtml}
+            ${injHtml}
+            ${lineupInlineHtml}
+            ${factorBarsHtml}
+          </div>
+        </details>
       </article>`;
   }
 
