@@ -1092,24 +1092,28 @@
 
     if (NBA.isStatic) {
       syncBtn.style.display = '';
-      syncBtn.textContent = '↻ 即時同步比分';
+      syncBtn.textContent = '↻';
       syncBtn.onclick = async () => {
         syncBtn.disabled = true;
-        syncBtn.textContent = '⏳ 連線 ESPN 同步中…';
+        syncBtn.classList.add('is-syncing');
+        syncBtn.title = '同步中…';
         try {
           const r = await NBA.syncStaticLiveEspn({ keepDate: true, forceRender: true });
-          NBA.toast(`✅ 已即時同步 ESPN 最新 NBA 比分與盤口！（更新 ${r.updated} 場狀態）`);
+          NBA.toast(`✅ 已即時同步最新比分與盤口！（更新 ${r.updated} 場狀態）`);
         } catch (e) {
           NBA.toast('⚠️ 即時同步失敗：' + e.message);
         } finally {
           syncBtn.disabled = false;
-          syncBtn.textContent = '↻ 即時同步比分';
+          syncBtn.classList.remove('is-syncing');
+          syncBtn.title = '即時同步比分';
         }
       };
     } else {
+      syncBtn.textContent = '↻';
       syncBtn.onclick = async () => {
         syncBtn.disabled = true;
-        syncBtn.textContent = '⏳ 同步對獎中…';
+        syncBtn.classList.add('is-syncing');
+        syncBtn.title = '同步中…';
         try {
           await NBA.apiPost('/api/sync', { full: false });
           for (let i = 0; i < 45; i++) {
@@ -1118,12 +1122,13 @@
             if (!st.running) break;
           }
           await NBA.refreshAllData();
-          NBA.toast('✅ 已同步最新比分、傷兵與賽後對獎！（讓分與大小分維持每日 23:00 鎖定盤）');
+          NBA.toast('✅ 已同步最新比分與對獎！');
         } catch (e) {
           NBA.toast('⚠️ ' + e.message);
         } finally {
           syncBtn.disabled = false;
-          syncBtn.textContent = '↻ 更新比分與對獎';
+          syncBtn.classList.remove('is-syncing');
+          syncBtn.title = '即時同步比分';
         }
       };
     }

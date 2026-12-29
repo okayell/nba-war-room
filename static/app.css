@@ -130,6 +130,21 @@ a:hover { text-decoration: underline; }
   color: #ffffff;
   border-color: #15803d;
 }
+.btn-icon-sync {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 1;
+}
+.btn-icon-sync.is-syncing {
+  animation: syncSpin 0.8s linear infinite;
+}
+@keyframes syncSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 
 /* Main Container */
 .app-main {
