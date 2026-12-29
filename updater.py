@@ -788,10 +788,14 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
             clv_ts = now_tw.strftime('%Y-%m-%d %H:%M')
 
         # Decide whether this game should capture/update odds right now:
-        # - Non-23:00 syncs (`not effective_update_odds`): NEVER fetch or overwrite locked odds.
-        # - 23:00 TW sync (`effective_update_odds`): update SCHEDULED games to tonight's 23:00 line;
+        # - FINAL games missing DB odds (e.g. cold start from an older seed DB or a missed 23:00 cron):
+        #   always backfill historical closing odds from ESPN without touching games that already have locked odds.
+        # - Non-23:00 syncs (`not effective_update_odds`): NEVER fetch or overwrite locked odds on upcoming/live games.
+        # - 18:00 / 23:00 TW sync (`effective_update_odds`): update SCHEDULED games to tonight's line;
         #   already-started/completed games with DB odds stay permanently frozen at their locked line!
-        if not effective_update_odds:
+        if raw_g['status'] == 'FINAL' and not has_locked_db_odds:
+          want_odds = True
+        elif not effective_update_odds:
           want_odds = False
         elif raw_g['status'] == 'SCHEDULED':
           want_odds = True
@@ -844,7 +848,7 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
           if ex and ex.get('open_total') is not None:
             eg['open_total'] = ex['open_total']
           if eg.get('close_spread_home') is not None or eg.get('close_total') is not None:
-            if full_backfill and eg['status'] != 'SCHEDULED':
+            if eg['status'] != 'SCHEDULED':
               eg['odds_locked_tw'] = (ex.get('odds_locked_tw') if ex and ex.get('odds_locked_tw') else '歷史完賽封存盤')
             else:
               eg['odds_locked_tw'] = lock_stamp_tw
@@ -899,6 +903,87 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
             "INSERT OR REPLACE INTO fetch_log(source, fetch_key, status, updated_at) VALUES('odds_1800_tw', ?, 'ok', ?)",
             (today_tw_str, now_str),
         )
+      conn.commit()
+
+    # 4a2. Backfill historical closing odds for any FINAL games still missing odds (e.g. dates previously
+    # marked final_complete after a missed 23:00 cron or cold start from an older seed DB). Never overwrites
+    # games that already have locked pre-game odds.
+    missing_odds_rows = conn.execute(
+        """
+        SELECT game_id, season_year, et_date, tw_date, tipoff_utc, tipoff_tw,
+               status, status_detail, away_abbr, home_abbr,
+               away_score, home_score, odds_provider, odds_locked_tw
+        FROM games
+        WHERE status = 'FINAL'
+          AND close_spread_home IS NULL
+          AND close_total IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM fetch_log fl
+            WHERE fl.source = 'espn_odds_unavailable' AND fl.fetch_key = games.game_id
+          )
+        """
+    ).fetchall()
+    odds_backfilled_cnt = 0
+    if missing_odds_rows:
+      missing_odds_dicts = [dict(r) for r in missing_odds_rows]
+      stale_cutoff = (today_et - dt.timedelta(days=2)).strftime('%Y-%m-%d')
+      with ThreadPoolExecutor(max_workers=6) as pool:
+        healed_games = list(pool.map(lambda g: espn.enrich_game_detail(g, fetch_odds=True), missing_odds_dicts))
+      for eg in healed_games:
+        if eg.get('close_spread_home') is not None or eg.get('close_total') is not None:
+          conn.execute(
+              """
+              UPDATE games SET
+                open_spread_home = COALESCE(open_spread_home, ?),
+                close_spread_home = ?,
+                open_total = COALESCE(open_total, ?),
+                close_total = ?,
+                home_ml = COALESCE(home_ml, ?),
+                away_ml = COALESCE(away_ml, ?),
+                home_spread_odds = COALESCE(home_spread_odds, ?),
+                away_spread_odds = COALESCE(away_spread_odds, ?),
+                over_odds = COALESCE(over_odds, ?),
+                under_odds = COALESCE(under_odds, ?),
+                odds_provider = CASE WHEN ? != '' THEN ? ELSE odds_provider END,
+                odds_locked_tw = CASE WHEN odds_locked_tw != '' THEN odds_locked_tw ELSE '歷史完賽封存盤' END,
+                margin_home = ?,
+                total_points = ?,
+                ats_winner = ?,
+                ats_cover_margin = ?,
+                ou_result = ?,
+                ou_margin = ?,
+                updated_at = ?
+              WHERE game_id = ? AND close_spread_home IS NULL AND close_total IS NULL
+              """,
+              (
+                  eg.get('open_spread_home'),
+                  eg.get('close_spread_home'),
+                  eg.get('open_total'),
+                  eg.get('close_total'),
+                  eg.get('home_ml'),
+                  eg.get('away_ml'),
+                  eg.get('home_spread_odds'),
+                  eg.get('away_spread_odds'),
+                  eg.get('over_odds'),
+                  eg.get('under_odds'),
+                  eg.get('odds_provider') or '',
+                  eg.get('odds_provider') or 'DraftKings',
+                  eg.get('margin_home'),
+                  eg.get('total_points'),
+                  eg.get('ats_winner'),
+                  eg.get('ats_cover_margin'),
+                  eg.get('ou_result'),
+                  eg.get('ou_margin'),
+                  now_str,
+                  eg['game_id'],
+              ),
+          )
+          odds_backfilled_cnt += 1
+        elif str(eg.get('et_date') or '') <= stale_cutoff:
+          conn.execute(
+              "INSERT OR REPLACE INTO fetch_log(source, fetch_key, status, updated_at) VALUES('espn_odds_unavailable', ?, 'none', ?)",
+              (eg['game_id'], now_str),
+          )
       conn.commit()
 
     # 4b. Backfill player boxscores for any FINAL games missing player_game_logs + refresh 30-team rosters
@@ -989,6 +1074,7 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
         'games_synced': games_synced,
         'odds_updated': effective_update_odds,
         'odds_locked_cnt': odds_locked_cnt,
+        'odds_backfilled_cnt': odds_backfilled_cnt,
         'duration_sec': dur,
         'model_version': snap['meta']['model_version'],
     }

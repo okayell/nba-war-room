@@ -421,8 +421,6 @@
 
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${g.status === 'FINAL' ? `<button type="button" class="btn btn-soft btn-sm" data-boxscore-gid="${NBA.esc(g.game_id)}">📊 單場球員數據</button>` : ''}
-            <button type="button" class="btn btn-sm" onclick="NBA.openQuickBetModal('${NBA.esc(g.game_id)}','ATS')">➕ 記讓分單</button>
-            <button type="button" class="btn btn-sm" onclick="NBA.openQuickBetModal('${NBA.esc(g.game_id)}','OU')">➕ 記大小單</button>
             ${!NBA.isStatic && NBA.health.ai ? `<button type="button" class="btn btn-soft btn-sm" onclick="NBA.openAiGameDive('${NBA.esc(g.game_id)}')">🤖 AI 深度解盤</button>` : ''}
           </div>
         </div>
@@ -590,7 +588,6 @@
                     <div style="font-size:11.5px;color:#64748b">#${idx + 1} ${NBA.esc(cw.matchup)} · ${cw.market === 'ATS' ? '讓分候選' : '大小分候選'}</div>
                     <div style="font-size:13px;font-weight:700;color:#1e293b;margin-top:2px">${NBA.esc(cw.label)} <span style="color:#2563eb">(Edge +${cw.edge.toFixed(2)})</span></div>
                   </div>
-                  <button type="button" class="btn btn-soft btn-sm" onclick="NBA.openQuickBetModal('${NBA.esc(cw.game_id)}','${NBA.esc(cw.market)}')">➕ 輕注記單</button>
                 </div>
               `).join('')}
             </div>
