@@ -124,14 +124,15 @@ def _decide_sports_odds(now: dt.datetime, mode: str) -> tuple[bool, str]:
   today_s = now.strftime('%Y-%m-%d')
   cyc_s = (now - dt.timedelta(hours=5)).strftime('%Y-%m-%d')
   cron_sched = os.environ.get('GITHUB_CRON_SCHEDULE', '').strip()
+  is_final_cron = cron_sched in ('3 15 * * *', '7 15 * * *', '37 15 * * *')
 
   if mode == 'odds':
-    stage = 'final' if (cron_sched == '3 15 * * *' or hm >= '22:30' or hm < '05:00') else 'early'
+    stage = 'final' if (is_final_cron or hm >= '22:30' or hm < '05:00') else 'early'
     return True, stage
   if mode != 'auto':
     return False, 'auto'
 
-  if cron_sched == '3 15 * * *' or hm >= '22:30' or hm < '05:00':
+  if is_final_cron or hm >= '22:30' or hm < '05:00':
     if not _check_updater_flag('is_daily_odds_captured', cyc_s):
       return True, 'final'
 
