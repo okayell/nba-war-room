@@ -36,33 +36,6 @@
       resultsTeamSort: 'ats_pct',
       resultsTeamDir: 'desc',
       resultsTeamConf: 'ALL',
-      activeTeam: 'LAL',
-      teamTab: 'games',
-      teamGameId: '',
-      teamBoxSide: 'BOTH',
-      teamRosterSort: 'pts',
-      statsEntity: 'players',
-      statsPerMode: 'per_game',
-      statsScope: 'all',
-      statsTeam: 'ALL',
-      statsPos: 'ALL',
-      statsSearch: '',
-      statsSort: 'pts',
-      statsDir: 'desc',
-      statsPage: 1,
-      teamStatsSort: 'pts',
-      teamStatsDir: 'desc',
-      newsTab: 'injuries',
-      injSlateOnly: true,
-      injTeam: 'ALL',
-      injStatus: 'ALL',
-      injQuery: '',
-      newsCat: 'ALL',
-      newsTeam: 'ALL',
-      newsQuery: '',
-      parlayBook: _isPublicStaticHost ? 'TW' : 'INTL',
-      parlayStake: 500,
-      customParlayLegs: {},
     },
   });
 
@@ -359,7 +332,7 @@
       return `
         <tr>
           <td class="left sticky-pl" style="left:0;min-width:170px">
-            <span class="pl-link" data-player-id="${NBA.esc(r[0])}" style="font-weight:700;color:#1d4ed8">${NBA.esc(r[1])}</span>
+            <span style="font-weight:700;color:#0f172a">${NBA.esc(r[1])}</span>
             ${r[3] ? `<span style="color:#94a3b8;font-size:11px">#${NBA.esc(r[3])}</span>` : ''}
             ${r[2] ? `<span style="color:#64748b;font-size:11px;margin-left:3px">${NBA.esc(r[2])}</span>` : ''}
           </td>
@@ -393,9 +366,8 @@
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
           <div style="display:flex;align-items:center;gap:8px">
             <img loading="lazy" decoding="async" src="${NBA.esc(tm.logo)}" alt="" style="width:28px;height:28px;object-fit:contain">
-            <strong class="tm-link" data-team-link="${NBA.esc(teamAbbr)}" style="font-size:15px">${NBA.esc(tm.city_zh || '')} ${NBA.esc(tm.zh)} (${NBA.esc(teamAbbr)})</strong>
+            <strong style="font-size:15px">${NBA.esc(tm.city_zh || '')} ${NBA.esc(tm.zh)} (${NBA.esc(teamAbbr)})</strong>
           </div>
-          <span style="font-size:12px;color:#64748b">點擊球員姓名可查看個人整季逐場明細</span>
         </div>
         <div class="nba-tbl-wrap standalone">
           <table class="nba-stats-tbl">
@@ -482,12 +454,12 @@
         <div class="card" style="background:#f8fafc;padding:12px 16px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-              <span class="tm-link" data-team-link="${NBA.esc(g.away_abbr)}" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
                 <img loading="lazy" decoding="async" src="${NBA.esc(a.logo)}" alt="" style="width:28px;height:28px;object-fit:contain">
                 ${NBA.esc(a.zh)}
               </span>
               <span style="font-size:21px;font-weight:900;background:#fff;padding:2px 12px;border-radius:8px;border:1px solid #cbd5e1">${g.away_score ?? '—'} : ${g.home_score ?? '—'}</span>
-              <span class="tm-link" data-team-link="${NBA.esc(g.home_abbr)}" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:16px">
                 ${NBA.esc(h.zh)}
                 <img loading="lazy" decoding="async" src="${NBA.esc(h.logo)}" alt="" style="width:28px;height:28px;object-fit:contain">
               </span>
@@ -1169,11 +1141,11 @@
       const pl = NBA.snap.pick_ledger || {};
       const rec = (pl.groups && pl.groups.REC) || {};
       if (rec.n > 0) {
-        mp.textContent = `Model ${NBA.snap.meta.model_version} · 賽前凍結 ${rec.win_rate}% (${rec.w}W-${rec.l}L)`;
+        mp.textContent = `凍結 ${rec.win_rate}% (${rec.w}W-${rec.l}L)`;
         mp.title = `賽前 23:00 凍結正式推薦 ${rec.w}勝${rec.l}敗 (${rec.win_rate}%)｜全季回測強推 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
       } else {
-        mp.textContent = `Model ${NBA.snap.meta.model_version} · 回測強推 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
-        mp.title = `此為全季回測勝率；賽前 23:00 凍結帳本已開始累積（待完賽 ${rec.pending || 0} 張，詳見「檢討與進化」）`;
+        mp.textContent = `強推回測 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
+        mp.title = `全季回測強推勝率 ${k.strong_win_rate || 0}%`;
       }
     }
   }
@@ -1194,32 +1166,10 @@
     const hash = (window.location.hash || '#/picks').replace(/^#\/?/, '');
     const parts = hash.split('?')[0].split('/').filter(Boolean);
     const route = parts[0] || 'picks';
-    const sub = (parts[1] || '').toUpperCase();
-    if (route === 'team' && sub && NBA.teamMap[sub]) {
-      if (NBA.state.activeTeam !== sub) {
-        NBA.state.activeTeam = sub;
-        NBA.state.teamGameId = '';
-      }
-      if (parts[2] && ['games', 'roster'].includes(parts[2].toLowerCase())) {
-        NBA.state.teamTab = parts[2].toLowerCase();
-      }
-    }
     if (route === 'results' && parts[1]) {
       const rtab = parts[1].toLowerCase();
       if (['ledger', 'teams'].includes(rtab)) {
         NBA.state.resultsTab = rtab;
-      }
-    }
-    if (route === 'news' && parts[1]) {
-      const ntab = parts[1].toLowerCase();
-      if (['injuries', 'drama', 'feed'].includes(ntab)) {
-        NBA.state.newsTab = ntab;
-      }
-    }
-    if (route === 'stats' && parts[1]) {
-      const ent = parts[1].toLowerCase();
-      if (['players', 'teams', 'leaders'].includes(ent)) {
-        NBA.state.statsEntity = ent;
       }
     }
     const prevRoute = NBA.route;
@@ -1231,7 +1181,7 @@
 
     const main = document.getElementById('appMain');
     if (!NBA.snap) {
-      main.innerHTML = '<div class="loading-box">載入 NBA 運彩智庫資料中…</div>';
+      main.innerHTML = '<div class="loading-box">載入 NBA 戰情室資料中…</div>';
       return;
     }
     const prevScroll = document.documentElement.style.scrollBehavior;
@@ -1265,11 +1215,11 @@
       `
         <div data-disclaimer="1" style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.7;color:#1e293b">
           <div class="card" style="background:#fffbeb;border-color:#fcd34d;color:#78350f;padding:12px 15px">
-            <strong>⚠️ 核心免責原則：</strong>使用本網站（NBA 運彩智庫）即表示您已詳閱並完全同意本聲明。<strong>任何參考本站數據或模型分析所進行之投注行為與資金配置，其一切盈虧結果、本金損失與風險均由使用者自行判斷並完全自負，概與本站及開發者無關。</strong>
+            <strong>⚠️ 核心免責原則：</strong>使用本網站（NBA 戰情室）即表示您已詳閱並完全同意本聲明。<strong>任何參考本站數據或模型分析所進行之投注行為與資金配置，其一切盈虧結果、本金損失與風險均由使用者自行判斷並完全自負，概與本站及開發者無關。</strong>
           </div>
           <div class="card" style="padding:13px 16px">
             <div style="font-weight:800;margin-bottom:6px;color:#0f172a">1. 純數據統計與學術研究性質（非投注建議或勸誘）</div>
-            <div>本站所有 NBA 讓分／大小分盤口整理、量化因子模型分數、期望值（EV）試算、AI 解盤文字與歷史過盤統計，均由電腦程式依據公開體育數據自動運算產生，純供個人籃球數據研究與觀賽娛樂參考，<strong>絕不構成任何形式之投注建議、明牌報牌、招攬、勸誘或穩贏／獲利保證</strong>。</div>
+            <div>本站所有 NBA 讓分／大小分盤口整理、量化因子模型分數、期望值（EV）試算與歷史過盤統計，均由電腦程式依據公開體育數據自動運算產生，純供個人籃球數據研究與觀賽娛樂參考，<strong>絕不構成任何形式之投注建議、明牌報牌、招攬、勸誘或穩贏／獲利保證</strong>。</div>
           </div>
           <div class="card" style="padding:13px 16px">
             <div style="font-weight:800;margin-bottom:6px;color:#0f172a">2. 比賽高度隨機性與資料延遲誤差免責</div>
@@ -1292,11 +1242,6 @@
   async function boot() {
     document.getElementById('appModalClose').onclick = NBA.closeModal;
     document.getElementById('appModalBd').onclick = (e) => { if (e.target.id === 'appModalBd') NBA.closeModal(); };
-    document.getElementById('relModalClose').onclick = () => document.getElementById('relModal').classList.add('hidden');
-    document.getElementById('relModal').onclick = (e) => { if (e.target.id === 'relModal') e.target.classList.add('hidden'); };
-    document.getElementById('verBadgeBtn').onclick = NBA.openReleaseModal;
-    const discBtn = document.getElementById('disclaimerBtn');
-    if (discBtn) discBtn.onclick = NBA.openDisclaimerModal;
 
     const syncBtn = document.getElementById('syncNowBtn');
     NBA.syncStaticLiveEspn = async function (opts) {
@@ -1487,28 +1432,6 @@
         NBA.openGameBoxscoreModal(boxBtn.getAttribute('data-boxscore-gid'));
         return true;
       }
-      const plEl = targetEl.closest('[data-player-id]');
-      if (plEl) {
-        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-        NBA.openPlayerModal(plEl.getAttribute('data-player-id'));
-        return true;
-      }
-      const tmEl = targetEl.closest('[data-team-link]');
-      if (tmEl) {
-        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-        const ab = (tmEl.getAttribute('data-team-link') || '').toUpperCase();
-        if (ab) {
-          NBA.closeModal();
-          NBA.state.activeTeam = ab;
-          NBA.state.teamGameId = '';
-          if (window.location.hash === `#/team/${ab}`) {
-            NBA.render();
-          } else {
-            window.location.hash = `#/team/${ab}`;
-          }
-        }
-        return true;
-      }
       const rtabBtn = targetEl.closest('[data-rtab]');
       if (rtabBtn) {
         if (ev) ev.preventDefault();
@@ -1553,66 +1476,6 @@
         NBA.render();
         return true;
       }
-      const ntabBtn = targetEl.closest('[data-ntab]');
-      if (ntabBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.newsTab = ntabBtn.getAttribute('data-ntab');
-        NBA.render();
-        return true;
-      }
-      const nkpiBtn = targetEl.closest('[data-nkpi]');
-      if (nkpiBtn) {
-        if (ev) ev.preventDefault();
-        const k = nkpiBtn.getAttribute('data-nkpi');
-        if (k === 'DRAMA') {
-          NBA.state.newsTab = 'drama';
-        } else if (k === 'FEED') {
-          NBA.state.newsTab = 'feed';
-        } else if (k === 'GTD') {
-          NBA.state.newsTab = 'injuries';
-          NBA.state.injSlateOnly = false;
-          NBA.state.injStatus = NBA.state.injStatus === 'Questionable' ? 'ALL' : 'Questionable';
-        } else if (k === 'STAR') {
-          NBA.state.newsTab = 'injuries';
-          NBA.state.injSlateOnly = false;
-          NBA.state.injStatus = 'ALL';
-        } else {
-          NBA.state.newsTab = 'injuries';
-          NBA.state.injSlateOnly = false;
-          NBA.state.injStatus = 'ALL';
-        }
-        NBA.render();
-        return true;
-      }
-      const ncatBtn = targetEl.closest('[data-ncat]');
-      if (ncatBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.newsCat = ncatBtn.getAttribute('data-ncat');
-        NBA.render();
-        return true;
-      }
-      const ttabBtn = targetEl.closest('[data-ttab]');
-      if (ttabBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.teamTab = ttabBtn.getAttribute('data-ttab');
-        NBA.render();
-        return true;
-      }
-      const bsideBtn = targetEl.closest('[data-bside]');
-      if (bsideBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.teamBoxSide = bsideBtn.getAttribute('data-bside');
-        NBA.render();
-        return true;
-      }
-      const sentBtn = targetEl.closest('[data-sent]');
-      if (sentBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.statsEntity = sentBtn.getAttribute('data-sent');
-        NBA.state.statsPage = 1;
-        NBA.render();
-        return true;
-      }
       const dtBtn = targetEl.closest('[data-dt]');
       if (dtBtn) {
         if (ev) ev.preventDefault();
@@ -1627,37 +1490,10 @@
         NBA.render();
         return true;
       }
-      const pdtBtn = targetEl.closest('[data-pdt],[data-jump-pdt]');
-      if (pdtBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.picksDate = pdtBtn.getAttribute('data-pdt') || pdtBtn.getAttribute('data-jump-pdt');
-        window.scrollTo(0, 0);
-        NBA.render();
-        return true;
-      }
-      const bookBtn = targetEl.closest('[data-book]');
-      if (bookBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.parlayBook = NBA.PUBLIC ? 'TW' : bookBtn.getAttribute('data-book');
-        NBA.render();
-        return true;
-      }
-      const jumpPicksBtn = targetEl.closest('[data-jump-picks-date]');
-      if (jumpPicksBtn) {
-        if (ev) ev.preventDefault();
-        NBA.state.picksDate = jumpPicksBtn.getAttribute('data-jump-picks-date');
-        NBA.state.picksFilter = 'DRAMA';
-        if (window.location.hash === '#/picks') {
-          NBA.render();
-        } else {
-          window.location.hash = '#/picks';
-        }
-        return true;
-      }
       return false;
     };
 
-    const TAB_SEL = '[data-rtab],[data-rkefilter],[data-rkesort],[data-rkeconf],[data-ntab],[data-nkpi],[data-ncat],[data-ttab],[data-bside],[data-sent],[data-dt],[data-pf],[data-pdt],[data-jump-pdt],[data-book]';
+    const TAB_SEL = '[data-rtab],[data-rkefilter],[data-rkesort],[data-rkeconf],[data-dt],[data-pf]';
     let _pDownTarget = null;
     let _pClickFired = false;
     document.addEventListener('click', (ev) => {

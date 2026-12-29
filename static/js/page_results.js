@@ -81,9 +81,9 @@
           </td>
           <td>
             <div style="display:flex;align-items:center;gap:6px;font-weight:700;flex-wrap:wrap">
-              <span class="tm-link" data-team-link="${NBA.esc(a.abbr)}" style="color:#1d4ed8">${NBA.esc(a.zh)}</span>
+              <span>${NBA.esc(a.zh)}</span>
               <span style="color:#0f172a;background:#f1f5f9;padding:2px 7px;border-radius:6px">${g.away_score} : ${g.home_score}</span>
-              <span class="tm-link" data-team-link="${NBA.esc(h.abbr)}" style="color:#1d4ed8">${NBA.esc(h.zh)}</span>
+              <span>${NBA.esc(h.zh)}</span>
               <button type="button" class="btn btn-soft btn-sm" data-boxscore-gid="${NBA.esc(g.game_id)}" style="padding:2px 7px;font-size:11.5px">📊 球員數據</button>
             </div>
             <div style="font-size:11px;color:#64748b;margin-top:2px">
@@ -196,7 +196,7 @@
           <thead>
             <tr>
               <th>排名</th>
-              <th>球隊（點擊看逐場過盤＆球員數據）</th>
+              <th>球隊</th>
               <th>分區</th>
               <th class="${thCls('win_pct')}" data-rkesort="win_pct" title="點擊依例行賽勝率排序">例行賽戰績${arrow('win_pct')}</th>
               <th class="${thCls('diff')}" data-rkesort="diff" title="點擊依場均淨勝分排序">場均得分 / 失分 (淨勝)${arrow('diff')}</th>
@@ -218,10 +218,10 @@
               <tr>
                 <td><strong>#${i + 1}</strong></td>
                 <td>
-                  <div class="tm-link" data-team-link="${NBA.esc(t.abbr)}" style="display:flex;align-items:center;gap:8px;color:#1d4ed8">
+                  <div style="display:flex;align-items:center;gap:8px">
                     <img loading="lazy" decoding="async" src="${NBA.esc(t.logo)}" alt="" style="width:24px;height:24px;object-fit:contain">
                     <strong>${NBA.esc(t.zh)}</strong>
-                    <span style="color:#64748b;font-size:12px">${NBA.esc(t.abbr)} ›</span>
+                    <span style="color:#64748b;font-size:12px">${NBA.esc(t.abbr)}</span>
                   </div>
                 </td>
                 <td>${t.conf === 'East' ? '東區' : '西區'}</td>
@@ -252,18 +252,13 @@
     root.innerHTML = `
       <div class="sec-hdr">
         <div>
-          <h1 class="sec-title">📊 NBA 完賽讓分過盤 ＆ 大小分完整紀錄帳本</h1>
-          <div class="sec-sub">依每日台灣時間 23:00 固定抓取鎖定之讓分盤與大小分核對每場是否過盤、開大或開小，並統計全聯盟 30 隊過盤王與大分隊</div>
+          <h1 class="sec-title">📊 完賽過盤紀錄</h1>
+          <div class="sec-sub">依每日台灣時間 23:00 鎖定盤口核對讓分／大小分結果與 30 隊過盤率排行</div>
         </div>
         <div class="sub-tabs" style="margin-bottom:0">
-          <button type="button" class="sub-tab ${tab === 'ledger' ? 'active' : ''}" data-rtab="ledger">📋 逐場完賽過盤帳本</button>
-          <button type="button" class="sub-tab ${tab === 'teams' ? 'active' : ''}" data-rtab="teams">🏆 30 隊過盤率＆大小分排行</button>
+          <button type="button" class="sub-tab ${tab === 'ledger' ? 'active' : ''}" data-rtab="ledger">📋 逐場紀錄</button>
+          <button type="button" class="sub-tab ${tab === 'teams' ? 'active' : ''}" data-rtab="teams">🏆 30 隊排行</button>
         </div>
-      </div>
-
-      <div class="odds-rule-bar">
-        <span>🕚 <strong>盤口對獎基準說明：</strong>本站之<strong>讓分盤（Spread）</strong>與<strong>大小分（Over/Under）</strong>固定抓取<strong>每天晚上 11 點（台灣時間 23:00）</strong>的資訊並鎖定，完賽後一律依此晚上 11 點盤口核對過盤與大小分結果。</span>
-        <span class="odds-rule-pill">🔒 固定每天晚上 11:00（台灣時間）資訊</span>
       </div>
 
       <div class="kpi-grid">
@@ -278,17 +273,17 @@
           <div class="kpi-sub">大分率 ${ouTot ? ((k.league_over / ouTot) * 100).toFixed(1) : '50.0'}%</div>
         </div>
         <div class="kpi-card ${tab === 'ledger' && fSel === 'MODEL_WIN' ? 'active' : ''}" data-rkefilter="MODEL_WIN" title="點擊篩選模型推薦命中場次">
-          <div class="kpi-lbl"><span>🔥 模型強推戰績（全季回測）</span><span class="chip info">點此看命中</span></div>
+          <div class="kpi-lbl"><span>🔥 模型強推戰績</span><span class="chip info">點此看命中</span></div>
           <div class="kpi-val" style="color:#15803d">${k.strong_w}勝 ${k.strong_l}敗 (${k.strong_win_rate}%)</div>
           <div class="kpi-sub">${(() => {
             const rec = snap.pick_ledger && snap.pick_ledger.groups && snap.pick_ledger.groups.REC;
-            return rec && rec.n > 0 ? `賽前凍結正式推薦 ${rec.w}勝 ${rec.l}敗 (${rec.win_rate}%)` : '賽前凍結實戰帳本累積中（見檢討與進化）';
+            return rec && rec.n > 0 ? `賽前凍結正式推薦 ${rec.w}勝 ${rec.l}敗 (${rec.win_rate}%)` : '賽前凍結實戰帳本累積中';
           })()}</div>
         </div>
         <div class="kpi-card ${tab === 'teams' ? 'active' : ''}" data-rkefilter="TEAMS" title="點擊切換至 30 隊過盤率＆大小分排行榜">
-          <div class="kpi-lbl"><span>🏆 30 隊過盤率＆大小分排行</span><span class="chip warn">點此看排行</span></div>
+          <div class="kpi-lbl"><span>🏆 30 隊過盤榜</span><span class="chip warn">點此看排行</span></div>
           <div class="kpi-val" style="color:${k.units_pnl >= 0 ? '#15803d' : '#b91c1c'}">${NBA.fmtSigned(k.units_pnl, 2)}u</div>
-          <div class="kpi-sub">投報率 ROI ${NBA.fmtSigned(k.roi_pct, 2)}% · 點擊查看 30 隊過盤榜</div>
+          <div class="kpi-sub">投報率 ROI ${NBA.fmtSigned(k.roi_pct, 2)}%</div>
         </div>
       </div>
 

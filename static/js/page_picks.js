@@ -249,30 +249,6 @@
         </div>`
       : '';
 
-    const stObj = g.storylines || {};
-    const dramaItems = stObj.items || [];
-    const dramaHtml = dramaItems.length
-      ? `<div class="drama-box">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-            <strong style="font-size:12.5px;color:#86198f">🍿 場外話題戲碼 ＆ 戰舊主／宿敵八卦看點（已納入戰意因子評估）</strong>
-            ${Math.abs(Number(stObj.ats_raw_home || 0)) >= 0.05 || Math.abs(Number(stObj.ou_raw_over || 0)) >= 0.05
-              ? `<span style="font-size:11px;font-weight:700;color:#9333ea">量化戰意訊號：${Math.abs(Number(stObj.ats_raw_home || 0)) >= 0.05 ? `${Number(stObj.ats_raw_home) > 0 ? h.zh : a.zh} +${Math.abs(Number(stObj.ats_raw_home)).toFixed(2)}` : ''}${Math.abs(Number(stObj.ou_raw_over || 0)) >= 0.05 ? ` · 總分節奏 ${NBA.fmtSigned(stObj.ou_raw_over, 2)}` : ''}</span>`
-              : ''}
-          </div>
-          ${dramaItems.map((di) => `
-            <div class="drama-item">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <span class="drama-badge">${NBA.esc(di.badge_zh)}</span>
-                <strong style="color:#0f172a;font-size:13px">${NBA.esc(di.title_zh)}</strong>
-                ${di.stat_recap_zh ? `<span class="chip ok" style="font-size:11px">📊 ${NBA.esc(di.stat_recap_zh)}</span>` : ''}
-              </div>
-              <div>${NBA.esc(di.body_zh)}</div>
-              ${di.betting_take_zh ? `<div class="drama-take">🎯 <strong>運彩視角：</strong>${NBA.esc(di.betting_take_zh)}</div>` : ''}
-            </div>
-          `).join('')}
-        </div>`
-      : '';
-
     const stChip = g.status === 'FINAL'
       ? `<span class="chip muted">已完賽 Final</span>`
       : (g.status === 'IN_PROGRESS' || g.status === 'LIVE')
@@ -317,10 +293,10 @@
         </div>
 
         <div class="gc-teams">
-          <div class="tm-side away tm-link" data-team-link="${NBA.esc(a.abbr)}" title="點擊查看 ${NBA.esc(a.zh)} 過往各場比數與每位球員逐場數據">
+          <div class="tm-side away">
             <img decoding="async" class="tm-logo" src="${NBA.esc(a.logo)}" alt="${NBA.esc(a.zh)}" loading="lazy">
             <div style="min-width:0">
-              <div class="tm-name">${NBA.esc(a.zh)} <span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(a.abbr)} ›</span></div>
+              <div class="tm-name">${NBA.esc(a.zh)} <span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(a.abbr)}</span></div>
               <div class="tm-meta">
                 <span>戰績 ${NBA.esc(g.away_record || a.record)} (客 ${NBA.esc(a.road_record || '-')})</span>
                 <span>過盤 ${a.ats_w || 0}-${a.ats_l || 0}</span>
@@ -335,10 +311,10 @@
               : `<div class="vs-tag">客 @ 主</div>`}
           </div>
 
-          <div class="tm-side home tm-link" data-team-link="${NBA.esc(h.abbr)}" title="點擊查看 ${NBA.esc(h.zh)} 過往各場比數與每位球員逐場數據">
+          <div class="tm-side home">
             <img decoding="async" class="tm-logo" src="${NBA.esc(h.logo)}" alt="${NBA.esc(h.zh)}" loading="lazy">
             <div style="min-width:0">
-              <div class="tm-name"><span style="font-weight:600;font-size:12px;color:#64748b">‹ ${NBA.esc(h.abbr)}</span> ${NBA.esc(h.zh)}</div>
+              <div class="tm-name"><span style="font-weight:600;font-size:12px;color:#64748b">${NBA.esc(h.abbr)}</span> ${NBA.esc(h.zh)}</div>
               <div class="tm-meta">
                 ${hRest ? `<span class="chip ${hRest.includes('⚠️') ? 'warn' : 'muted'}">${NBA.esc(hRest)}</span>` : ''}
                 <span>過盤 ${h.ats_w || 0}-${h.ats_l || 0}</span>
@@ -421,7 +397,6 @@
         </div>
 
         ${sharpRefHtml}
-        ${dramaHtml}
         ${injHtml}
         ${lineupHtml}
 
@@ -460,27 +435,16 @@
     const dates = snap.dates || [];
     const activeDate = NBA.state.picksDate || meta.default_picks_date;
 
-    // Pick recent + upcoming dates for quick pills (last 2 finished + all upcoming)
     const quickDates = dates.slice(-6);
     const dayGames = (snap.games || []).filter((g) => g.tw_date === activeDate);
-    const dayParlay = ((snap.daily_parlays || {}).by_date || {})[activeDate] || null;
-    const anchor2x1 = dayParlay && (dayParlay.packages || []).find((x) => x.key === 'anchor_2x1');
-    const boost3x1 = dayParlay && (dayParlay.packages || []).find((x) => x.key === 'boost_3x1');
 
     const strongCnt = dayGames.filter((g) => g.pred.ats_tier === 'STRONG' || g.pred.ou_tier === 'STRONG').length;
     const atsRecCnt = dayGames.filter((g) => g.pred.ats_pick !== 'PASS').length;
     const ouRecCnt = dayGames.filter((g) => g.pred.ou_pick !== 'PASS').length;
-    const watchCnt = dayGames.filter((g) => isWatchMarket(g, 'ATS') || isWatchMarket(g, 'OU')).length;
     const pl = snap.pick_ledger || {};
     const fzStrong = (pl.groups && pl.groups.STRONG) || {};
-    const fzWatch = (pl.groups && pl.groups.WATCH) || {};
     const oddsReadyCnt = dayGames.filter((g) => g.close_spread_home != null || g.close_total).length;
-    const injAlertCnt = dayGames.filter((g) =>
-      [...(g.away_injuries || []), ...(g.home_injuries || [])].some((x) => x.impact_tier === 'STAR' || (x.impact_tier === 'STARTER' && x.play_prob_next <= 55))
-    ).length;
-    const dramaCnt = dayGames.filter((g) => g.storylines && g.storylines.has_drama).length;
 
-    // Fallback Top-2 watchlist candidates when a slate has 0 official ATS/OU picks
     const watchlistTop2 = [];
     if (atsRecCnt === 0 && ouRecCnt === 0 && oddsReadyCnt > 0) {
       for (const g of dayGames) {
@@ -514,15 +478,12 @@
     }
     const topWatch = watchlistTop2.slice(0, 2);
 
-    const f = NBA.state.picksFilter;
+    const f = ['ALL', 'STRONG', 'ATS', 'OU'].includes(NBA.state.picksFilter) ? NBA.state.picksFilter : 'ALL';
     const q = (NBA.state.picksSearch || '').trim().toLowerCase();
     const filtered = dayGames.filter((g) => {
       if (f === 'STRONG' && !(g.pred.ats_tier === 'STRONG' || g.pred.ou_tier === 'STRONG')) return false;
       if (f === 'ATS' && g.pred.ats_pick === 'PASS') return false;
       if (f === 'OU' && g.pred.ou_pick === 'PASS') return false;
-      if (f === 'WATCH' && !(isWatchMarket(g, 'ATS') || isWatchMarket(g, 'OU'))) return false;
-      if (f === 'INJ' && ![...(g.away_injuries || []), ...(g.home_injuries || [])].some((x) => x.impact_tier === 'STAR' || (x.impact_tier === 'STARTER' && x.play_prob_next <= 55))) return false;
-      if (f === 'DRAMA' && !(g.storylines && g.storylines.has_drama)) return false;
       if (q) {
         const h = NBA.teamOf(g.home_abbr);
         const a = NBA.teamOf(g.away_abbr);
@@ -534,27 +495,16 @@
 
     const ptSup = snap.pretipoff_supplemental || {};
     const ptDayEvents = (ptSup.events || []).filter((ev) => ev.tw_date === activeDate);
-    const hasScheduledLocked = dayGames.some((g) => g.status === 'SCHEDULED' && g.close_spread_home != null);
 
     root.innerHTML = `
       <div class="sec-hdr">
         <div>
-          <h1 class="sec-title">🎯 隔日／今日 NBA 運彩盤口分析與下注指南</h1>
+          <h1 class="sec-title">🎯 今日／明日解盤</h1>
           <div class="sec-sub">
-            🔄 二階段抓盤與變盤重析：每日 <strong>18:00 初盤首輪分析</strong> → <strong>23:00 尾盤定盤＋盤勢變化二輪重析</strong> · 資料更新：${NBA.esc(meta.generated_at_tw || '')}（06:40 賽前傷兵 · 11:40 / 14:15 完賽對獎進化）
+            每日 18:00 初盤 / 23:00 定盤 · 更新：${NBA.esc(meta.generated_at_tw || '')}
           </div>
         </div>
         <input class="inp" id="picksSearchInp" placeholder="搜尋球隊（例：塞爾提克 / LAL / 勇士）…" value="${NBA.esc(NBA.state.picksSearch)}" style="min-width:240px">
-      </div>
-
-      <div class="odds-rule-bar">
-        <span>🕕➡️🕚 <strong>三段盤勢追蹤＆06:40 臨場補單機制：</strong>系統於賽前早段即自動記錄<strong>開盤初盤基準</strong>（擴大變盤偵測窗至 12–24h），每日 <strong>18:00</strong> 首輪分析、<strong>23:00</strong> 尾盤定盤並凍結官方帳本；隔日 <strong>06:40</strong>（開打前 1.5h）GTD 傷兵明朗與美東夜間聰明錢完成後，另開<strong>臨場補單／避雷通道</strong>，賽後仍統一依 23:00 定盤結算對獎。</span>
-        <span class="odds-rule-pill">🔄 開盤追蹤 → 23:00 定盤 → 06:40 臨場補單</span>
-      </div>
-
-      <div class="inline-disc-bar" data-disclaimer="1">
-        <span>⚖️ <strong>免責聲明：</strong>本站盤口與量化模型分析純供個人體育數據研究參考，不構成任何投注建議或獲利保證；使用者應獨立判斷，<strong>任何投注損益與失敗風險概由個人完全自負，與本站及開發者無關</strong>。</span>
-        <button type="button" class="inline-disc-link" data-open-disclaimer="1">查看完整免責條款 →</button>
       </div>
 
       <div class="date-bar">
@@ -572,68 +522,33 @@
 
       <div class="kpi-grid">
         <button type="button" class="kpi-card ${f === 'ALL' ? 'active' : ''}" data-pf="ALL">
-          <div class="kpi-lbl"><span>當日總場次</span><span>點擊顯示全部</span></div>
+          <div class="kpi-lbl"><span>當日總場次</span><span>全部</span></div>
           <div class="kpi-val">${dayGames.length} 場</div>
           <div class="kpi-sub">台灣日期 ${NBA.esc(activeDate)}</div>
         </button>
         <button type="button" class="kpi-card ${f === 'STRONG' ? 'active' : ''}" data-pf="STRONG">
-          <div class="kpi-lbl"><span>🔥 強推精選 (STRONG)</span><span class="chip strong">首選</span></div>
+          <div class="kpi-lbl"><span>🔥 強推精選</span><span class="chip strong">首選</span></div>
           <div class="kpi-val">${strongCnt} 場</div>
-          <div class="kpi-sub">${fzStrong.n > 0 ? `凍結 ${fzStrong.w}W-${fzStrong.l}L (${fzStrong.win_rate}%) · 回測 ${snap.kpi.strong_win_rate}%` : `本季回測 ${snap.kpi.strong_win_rate}% (損益線 52.38%)`}</div>
+          <div class="kpi-sub">${fzStrong.n > 0 ? `凍結 ${fzStrong.w}W-${fzStrong.l}L (${fzStrong.win_rate}%)` : `回測 ${snap.kpi.strong_win_rate}%`}</div>
         </button>
         <button type="button" class="kpi-card ${f === 'ATS' ? 'active' : ''}" data-pf="ATS">
-          <div class="kpi-lbl"><span>✅ 讓分／受讓推薦</span><span>Spread</span></div>
+          <div class="kpi-lbl"><span>✅ 讓分推薦</span><span>Spread</span></div>
           <div class="kpi-val">${atsRecCnt} 場</div>
-          <div class="kpi-sub">已過濾水錢無優勢場次</div>
+          <div class="kpi-sub">已過濾無優勢場次</div>
         </button>
         <button type="button" class="kpi-card ${f === 'OU' ? 'active' : ''}" data-pf="OU">
-          <div class="kpi-lbl"><span>↕️ 大小分推薦</span><span>Over/Under</span></div>
+          <div class="kpi-lbl"><span>↕️ 大小分推薦</span><span>O/U</span></div>
           <div class="kpi-val">${ouRecCnt} 場</div>
-          <div class="kpi-sub">結合背靠背失分與極端總分回歸</div>
-        </button>
-        <button type="button" class="kpi-card ${f === 'WATCH' ? 'active' : ''}" data-pf="WATCH">
-          <div class="kpi-lbl"><span>🔭 次選觀察組</span><span class="chip watch">實驗</span></div>
-          <div class="kpi-val">${watchCnt} 場</div>
-          <div class="kpi-sub">${fzWatch.n > 0 ? `凍結 ${fzWatch.w}W-${fzWatch.l}L (${fzWatch.win_rate}%) · 不計主勝率` : `不計主勝率 · 讓≥0.40 / 大≥0.60`}</div>
-        </button>
-        <button type="button" class="kpi-card ${f === 'INJ' ? 'active' : ''}" data-pf="INJ">
-          <div class="kpi-lbl"><span>⚠️ 主力傷兵警戒場</span><span>GTD / Out</span></div>
-          <div class="kpi-val">${injAlertCnt} 場</div>
-          <div class="kpi-sub">含球星缺陣或賽前決定 (GTD)</div>
-        </button>
-        <button type="button" class="kpi-card ${f === 'DRAMA' ? 'active' : ''}" data-pf="DRAMA">
-          <div class="kpi-lbl"><span>🍿 話題戲碼與八卦</span><span class="drama-badge" style="padding:1px 6px">戰舊主</span></div>
-          <div class="kpi-val">${dramaCnt} 場</div>
-          <div class="kpi-sub">球星打老東家、宿敵恩怨與連勝焦點</div>
+          <div class="kpi-sub">結合背靠背與總分回歸</div>
         </button>
       </div>
-
-      ${anchor2x1
-        ? `<div class="parlay-quick-banner">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <strong style="font-size:14px;color:#1e3a8a">🎰 ${NBA.esc(activeDate.slice(5))} 每日跨場串關首選（2串1 雙星主推 · ${NBA.PUBLIC ? '' : `國際 ${anchor2x1.intl_odds.toFixed(2)}x / `}台彩 ${anchor2x1.tw_odds.toFixed(2)}x）</strong>
-                <span class="chip ${NBA.esc(anchor2x1.grade_cls || 'info')}">${NBA.esc(anchor2x1.grade_zh)}</span>
-                ${anchor2x1.status === 'WIN' ? '<span class="chip ok">🎉 已過關中獎</span>' : anchor2x1.status === 'LOSS' ? '<span class="chip bad">❌ 未過</span>' : ''}
-              </div>
-              <div class="pq-legs-wrap">
-                ${anchor2x1.legs.map((lg, idx) => `<span class="pq-leg-chip">#${idx + 1} ${NBA.esc(lg.pick_label_zh)} (Edge +${Number(lg.edge).toFixed(2)})</span>`).join('<span style="font-weight:800;color:#2563eb">＋</span>')}
-                ${boost3x1 ? `<span style="font-size:12px;color:#475569;margin-left:4px">（另有 3串1 黃金三星 ${(NBA.PUBLIC ? boost3x1.tw_odds : boost3x1.intl_odds).toFixed(2)}x 與 3串4 防斷龍容錯組合）</span>` : ''}
-              </div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-sm" id="quickAdd2x1Btn">➕ 記此 2串1 注單</button>
-              <a href="#/parlay" class="btn btn-primary btn-sm">🎰 查看完整串關與 3串4 試算 →</a>
-            </div>
-          </div>`
-        : ''}
 
       ${ptDayEvents.length
         ? `<div class="card" style="background:#fefce8;border-color:#fde047;margin-bottom:14px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <strong style="font-size:13.5px;color:#854d0e">⏰ ${NBA.esc(activeDate.slice(5))} 06:40 賽前臨場補單／變盤解鎖（獨立通道 · 不改動 23:00 凍結帳本）</strong>
-                <span class="chip warn">${ptDayEvents.length} 筆臨場異動</span>
+                <strong style="font-size:13.5px;color:#854d0e">⏰ ${NBA.esc(activeDate.slice(5))} 06:40 賽前臨場異動</strong>
+                <span class="chip warn">${ptDayEvents.length} 筆</span>
               </div>
               <span style="font-size:11.5px;color:#a16207">更新：${NBA.esc(ptSup.updated_at || '')}</span>
             </div>
@@ -657,21 +572,16 @@
               }).join('')}
             </div>
           </div>`
-        : (hasScheduledLocked
-          ? `<div style="margin:-4px 0 12px;padding:7px 12px;border-radius:8px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:12px;color:#475569;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-              <span>⏰ <strong>06:40 賽前臨場補單通道待命：</strong>隔日 06:40（開打前 1.5h）將自動重估 GTD 傷兵定案與美東夜間聰明錢變盤，若有新解鎖補單或避雷警報將顯示於此（不影響 23:00 凍結主帳本）。</span>
-              <span class="chip muted">獨立臨場通道</span>
-            </div>`
-          : '')}
+        : ''}
 
       ${topWatch.length
         ? `<div class="card" style="background:#f8fafc;border-color:#cbd5e1;margin-bottom:14px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <strong style="font-size:13.5px;color:#0f172a">🔭 今日 Top ${topWatch.length} 候選觀察（輕注參考）</strong>
-                <span class="chip warn">尚未達正式推薦／多因子共振門檻</span>
+                <span class="chip warn">尚未達正式推薦門檻</span>
               </div>
-              <span style="font-size:12px;color:#475569">已開盤 ${oddsReadyCnt}/${dayGames.length} 場${oddsReadyCnt < dayGames.length ? '（其餘將於開賽前一日 18:00 初盤 / 23:00 定盤補齊）' : ''}</span>
+              <span style="font-size:12px;color:#475569">已開盤 ${oddsReadyCnt}/${dayGames.length} 場</span>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px">
               ${topWatch.map((cw, idx) => `
@@ -684,13 +594,6 @@
                 </div>
               `).join('')}
             </div>
-            <div style="margin-top:7px;font-size:11.5px;color:#64748b">💡 本日模型暫無達標推薦單；若仍想小額參與，建議從上方 Edge 最高候選以 <strong>0.5u 輕注</strong>或作為 2 串 1 湊關參考。</div>
-          </div>`
-        : ''}
-
-      ${dayGames.length && dayGames.every((g) => g.close_spread_home == null)
-        ? `<div class="card" style="background:#fffbeb;border-color:#fde68a;margin-bottom:14px;font-size:13px;color:#92400e">
-            💡 <strong>每日 23:00（台灣時間）固定抓盤機制：</strong>讓分盤（Spread）與大小分（Over/Under）固定於<strong>每日晚上 11 點（23:00 台灣時間）</strong>統一抓取並鎖定，其餘時段僅同步比分、球員數據與傷兵報告，不更動盤口。此日期賽事將於前一日 23:00 自動抓盤更新！
           </div>`
         : ''}
 
@@ -704,17 +607,6 @@
       dSel.onchange = () => {
         NBA.state.picksDate = dSel.value;
         NBA.render();
-      };
-    }
-    const qAdd2 = document.getElementById('quickAdd2x1Btn');
-    if (qAdd2 && anchor2x1) {
-      qAdd2.onclick = () => {
-        NBA.addParlayBet({
-          tw_date: activeDate,
-          type: 'DIRECT',
-          title: '雙星主推 2 串 1',
-          legs: anchor2x1.legs,
-        });
       };
     }
     NBA.bindLiveSearch('picksSearchInp', (v) => { NBA.state.picksSearch = v; });

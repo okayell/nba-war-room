@@ -16,8 +16,8 @@
     root.innerHTML = `
       <div class="sec-hdr">
         <div>
-          <h1 class="sec-title">📝 我的實戰注單帳本 ＆ 期望值／凱利注碼試算</h1>
-          <div class="sec-sub">從「隔日／今日解盤」一鍵匯入或手動新增注單，比賽結束後自動根據最終比分結算損益</div>
+          <h1 class="sec-title">📝 注單追蹤</h1>
+          <div class="sec-sub">從「解盤」一鍵匯入或手動新增注單，比賽結束後自動依最終比分結算損益</div>
         </div>
       </div>
 
@@ -43,7 +43,7 @@
         <div class="card">
           <h3 class="sec-title" style="font-size:15px;margin-bottom:10px">➕ 手動新增注單紀錄</h3>
           <form id="manualBetForm" class="qb-form" novalidate>
-            <div class="qb-explain">✍️ 用來記錄在別處下的注，例如本站沒列出的比賽或自組串關。<strong>手動注單不會自動對獎</strong>，比賽結束後請在下方明細按「贏／輸／走」結算；想自動對獎，請從「🎯 隔日／今日解盤」卡片按「➕ 記讓分單」或「➕ 記大小單」。</div>
+            <div class="qb-explain">✍️ 用來記錄在別處下的注。<strong>手動注單不會自動對獎</strong>，賽後請在下方明細按「贏／輸／走」結算；想自動對獎，請從「🎯 解盤」卡片按「➕ 記讓分單」或「➕ 記大小單」。</div>
             <label class="qb-field">
               <span class="qb-step-title">① 對戰組合</span>
               <input class="inp" id="mbMatchup" maxlength="80" placeholder="例：騎士 @ 老鷹">
@@ -152,7 +152,7 @@
                     </div>
                   </td>
                 </tr>
-              `).join('') || '<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b">尚無注單紀錄，可從「🎯 隔日／今日解盤」卡片點擊「➕ 記讓分單」快速加入！</td></tr>'}
+              `).join('') || '<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b">尚無注單紀錄，可從「🎯 解盤」卡片點擊「➕ 記讓分單」快速加入！</td></tr>'}
             </tbody>
           </table>
         </div>

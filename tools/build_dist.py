@@ -121,10 +121,17 @@ def is_stale() -> bool:
   return False
 
 
+_SIMPLE_DROP_TOP_KEYS: frozenset[str] = frozenset((
+    'daily_parlays', 'player_stats', 'stat_leaders', 'team_trad_stats',
+    'injuries', 'news', 'evolution',
+))
+
+
 def build_all() -> str:
   os.makedirs(config.DIST_DIR, exist_ok=True)
-  release_mgr.write_releases_js()
   snap = public_sanitize(snapshot.load_cached_snapshot())
+  if isinstance(snap, dict):
+    snap = {k: v for k, v in snap.items() if k not in _SIMPLE_DROP_TOP_KEYS}
 
   index_fp = os.path.join(config.STATIC_DIR, 'index.html')
   css_fp = os.path.join(config.STATIC_DIR, 'app.css')
@@ -156,6 +163,7 @@ def build_all() -> str:
     if not os.path.isfile(js_fp):
       js_fp = os.path.join(ROOT_DIR, src)
     if os.path.basename(js_fp) == 'releases.js':
+      release_mgr.write_releases_js()
       # Public edition: embed the filtered release history instead of the local releases.js.
       inlined_parts.append('<script>\n' + _escape_script(public_releases_js()) + '\n</script>')
     elif os.path.isfile(js_fp):
