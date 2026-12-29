@@ -831,11 +831,11 @@
       const pl = NBA.snap.pick_ledger || {};
       const rec = (pl.groups && pl.groups.REC) || {};
       if (rec.n > 0) {
-        mp.textContent = `凍結 ${rec.win_rate}% (${rec.w}W-${rec.l}L)`;
-        mp.title = `賽前 23:00 凍結正式推薦 ${rec.w}勝${rec.l}敗 (${rec.win_rate}%)｜全季回測強推 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
+        mp.textContent = `📊 凍結 ${rec.win_rate}% (${rec.w}W-${rec.l}L)`;
+        mp.title = `點擊查看完賽過盤紀錄｜賽前 23:00 凍結正式推薦 ${rec.w}勝${rec.l}敗 (${rec.win_rate}%)｜全季回測強推 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
       } else {
-        mp.textContent = `強推回測 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
-        mp.title = `全季回測強推勝率 ${k.strong_win_rate || 0}%`;
+        mp.textContent = `📊 強推回測 ${k.strong_win_rate || 0}% (${k.strong_w || 0}W-${k.strong_l || 0}L)`;
+        mp.title = `點擊查看完賽過盤紀錄｜全季回測強推勝率 ${k.strong_win_rate || 0}%`;
       }
     }
   }
@@ -878,6 +878,12 @@
     document.querySelectorAll('#mainNav .nav-item').forEach((a) => {
       a.classList.toggle('active', a.getAttribute('data-route') === NBA.route);
     });
+    const mpBtn = document.getElementById('hdrModelPill');
+    if (mpBtn) {
+      const isRes = NBA.route === 'results';
+      mpBtn.classList.toggle('active', isRes);
+      mpBtn.setAttribute('aria-pressed', isRes ? 'true' : 'false');
+    }
 
     const main = document.getElementById('appMain');
     if (!NBA.snap) {
@@ -942,6 +948,13 @@
   async function boot() {
     document.getElementById('appModalClose').onclick = NBA.closeModal;
     document.getElementById('appModalBd').onclick = (e) => { if (e.target.id === 'appModalBd') NBA.closeModal(); };
+
+    const hdrPillBtn = document.getElementById('hdrModelPill');
+    if (hdrPillBtn) {
+      hdrPillBtn.onclick = () => {
+        window.location.hash = NBA.route === 'results' ? '#/picks' : '#/results';
+      };
+    }
 
     const syncBtn = document.getElementById('syncNowBtn');
     NBA.syncStaticLiveEspn = async function (opts) {

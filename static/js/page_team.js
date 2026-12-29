@@ -635,9 +635,12 @@
           <h1 class="sec-title">🏀 NBA 30 隊球隊專區 · 過往比數、連續盤路標示與球員逐場數據</h1>
           <div class="sec-sub">自動偵測並標示「連續過讓／輸盤」與「連續開大分／小分」趨勢，並可展開每一場比賽每位球員的完整數據</div>
         </div>
-        <select class="inp" id="teamQuickSel" style="font-weight:700">
-          ${teams.map((t) => `<option value="${NBA.esc(t.abbr)}" ${t.abbr === activeAbbr ? 'selected' : ''}>${NBA.esc(t.city_zh)} ${NBA.esc(t.zh)} (${NBA.esc(t.abbr)}) · ${NBA.esc(t.record)}</option>`).join('')}
-        </select>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <select class="inp" id="teamQuickSel" style="font-weight:700">
+            ${teams.map((t) => `<option value="${NBA.esc(t.abbr)}" ${t.abbr === activeAbbr ? 'selected' : ''}>${NBA.esc(t.city_zh)} ${NBA.esc(t.zh)} (${NBA.esc(t.abbr)}) · ${NBA.esc(t.record)}</option>`).join('')}
+          </select>
+          <a href="#/picks" class="btn btn-soft btn-sm">← 返回解盤</a>
+        </div>
       </div>
 
       ${renderConfPills(teams, activeAbbr, streakMap)}

@@ -255,9 +255,12 @@
           <h1 class="sec-title">📊 完賽過盤紀錄</h1>
           <div class="sec-sub">依每日台灣時間 23:00 鎖定盤口核對讓分／大小分結果與 30 隊過盤率排行</div>
         </div>
-        <div class="sub-tabs" style="margin-bottom:0">
-          <button type="button" class="sub-tab ${tab === 'ledger' ? 'active' : ''}" data-rtab="ledger">📋 逐場紀錄</button>
-          <button type="button" class="sub-tab ${tab === 'teams' ? 'active' : ''}" data-rtab="teams">🏆 30 隊排行</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="sub-tabs" style="margin-bottom:0">
+            <button type="button" class="sub-tab ${tab === 'ledger' ? 'active' : ''}" data-rtab="ledger">📋 逐場紀錄</button>
+            <button type="button" class="sub-tab ${tab === 'teams' ? 'active' : ''}" data-rtab="teams">🏆 30 隊排行</button>
+          </div>
+          <a href="#/picks" class="btn btn-soft btn-sm">← 返回解盤</a>
         </div>
       </div>
 
