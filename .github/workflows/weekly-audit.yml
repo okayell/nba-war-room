@@ -1,0 +1,120 @@
+name: NBA War Room Weekly Win-Rate Audit
+
+on:
+  schedule:  # GitHub cron 使用 UTC（台灣時間 = UTC + 8）
+    - cron: '0 7 * * 0'   # 每週日 15:00 TW — 緊接週日 14:15 TW 完賽對獎與體檢後
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nba-war-room-weekly-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Read-only restore of the production SQLite cache (never saves back, avoiding race with deploy.yml)
+      - name: Restore SQLite history cache (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: .arena_cache
+          key: nba-war-room-weekly-audit-${{ github.run_id }}
+          restore-keys: nba-war-room-db-v1-
+
+      - name: Run weekly win-rate & factor-health audit
+        run: |
+          mkdir -p _audit
+          if [ -f .arena_cache/nba_betting.db ] && [ "$(stat -c%s .arena_cache/nba_betting.db)" -ge 4096 ]; then
+            echo "[weekly-audit] auditing cached live production DB"
+            python3 tools/winrate_audit.py --db .arena_cache/nba_betting.db \
+              --out-md _audit/audit_latest.md \
+              --out-json _audit/audit_latest.json
+          else
+            echo "[weekly-audit] cache miss; falling back to compressed seed DB replay"
+            python3 tools/winrate_audit.py --replay \
+              --out-md _audit/audit_latest.md \
+              --out-json _audit/audit_latest.json
+          fi
+          cat _audit/audit_latest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload weekly audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-winrate-audit
+          path: _audit/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Publish or update weekly review Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create weekly-audit \
+            --color 1d76db \
+            --description "NBA 戰情室每週勝率與因子健康體檢" \
+            --force || true
+
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import os
+
+          tz_tw = dt.timezone(dt.timedelta(hours=8))
+          today_tw = dt.datetime.now(tz_tw).strftime('%Y-%m-%d')
+          with open('_audit/audit_latest.json', encoding='utf-8') as f:
+            rep = json.load(f)
+          with open('_audit/audit_latest.md', encoding='utf-8') as f:
+            md_txt = f.read().rstrip()
+
+          alerts = rep.get('alerts') or []
+          if alerts:
+            title = f'📊 NBA 戰情室週檢報告（{today_tw}）⚠️ {len(alerts)} 項警示'
+          else:
+            title = f'📊 NBA 戰情室週檢報告（{today_tw}）✅ 模型健康'
+
+          run_url = os.environ.get('RUN_URL', '')
+          footer = '\n'.join([
+              '',
+              '---',
+              '',
+              '## 人工審核清單（防過擬合規範）',
+              '- [ ] 確認 `pick_ledger` 真實凍結勝率與出單量趨勢',
+              '- [ ] 僅在觸發警示且通過「前後半季切分＋±15% 擾動檢驗」時才調整因子或門檻',
+              '- [ ] 審閱完成後關閉此 Issue（或回覆指定要執行的 A/B 實驗方向）',
+              '',
+              f'- 執行紀錄：{run_url}',
+              '',
+          ])
+          with open('_audit/issue_body.md', 'w', encoding='utf-8') as f:
+            f.write(md_txt + '\n' + footer)
+          with open('_audit/issue_meta.txt', 'w', encoding='utf-8') as f:
+            f.write(f'{today_tw}\n{title}\n')
+          PY
+
+          TODAY_TW="$(sed -n '1p' _audit/issue_meta.txt)"
+          TITLE="$(sed -n '2p' _audit/issue_meta.txt)"
+          EXIST_NUM="$(gh issue list --label weekly-audit --state open \
+            --search "📊 NBA 戰情室週檢報告（${TODAY_TW}） in:title" \
+            --json number --jq '.[0].number // empty')"
+
+          if [ -n "$EXIST_NUM" ]; then
+            echo "[weekly-audit] updating existing open issue #$EXIST_NUM"
+            gh issue comment "$EXIST_NUM" --body-file _audit/issue_body.md
+          else
+            echo "[weekly-audit] creating new issue: $TITLE"
+            gh issue create --title "$TITLE" --label weekly-audit --body-file _audit/issue_body.md
+          fi
