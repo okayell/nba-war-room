@@ -32,10 +32,15 @@ import storylines
 import teams
 
 ATS_FACTOR_META: dict[str, dict[str, Any]] = {
-    'bpi_gap': {
-        'name_zh': 'ESPN BPI 勝率合理盤差',
-        'desc_zh': 'ESPN BPI 賽前勝率（已含陣容強弱）推算合理讓分與目前盤口之差距',
+    'ridge_net_gap': {
+        'name_zh': 'Ridge 淨效率合理盤差',
+        'desc_zh': '以 28 天時間衰減、三分運氣與對手強度校正之 Ridge 攻防效率及動態主場優勢推算合理讓分盤差（滿 5 場平緩啟動）',
         'init_w': 0.42,
+    },
+    'bpi_gap': {
+        'name_zh': 'ESPN BPI 勝率合理盤差（觀察指標）',
+        'desc_zh': 'ESPN BPI 賽前勝率推算盤差；因實測全季命中率偏低且常缺值，降為觀察指標改由自家 Ridge 淨效率主導',
+        'init_w': 0.00,
     },
     'three_pt_luck_fade': {
         'name_zh': '三分球運氣均值回歸',
@@ -71,8 +76,8 @@ OU_FACTOR_META: dict[str, dict[str, Any]] = {
         'init_w': 0.50,
     },
     'b2b_def_leak': {
-        'name_zh': '背靠背防守疲勞失分效應',
-        'desc_zh': '現代 NBA 背靠背球隊退防與外線輪轉下滑，推升對手得分效率偏向大分',
+        'name_zh': '背靠背與 4 天 3 戰賽程疲勞效應',
+        'desc_zh': '單隊背靠背且非密集賽程時防守退防失分偏大分；雙隊背靠背或無 B2B 之 4 天 3 戰累積腿軟疲勞則轉為偏小分',
         'init_w': 0.48,
     },
     'total_steam': {
@@ -121,7 +126,7 @@ ERROR_TAG_LABELS: dict[str, str] = {
     'MODEL_ON_TARGET': '🎯 模型核心因子精準命中',
 }
 
-_MONITOR_ONLY_FACTORS = frozenset({'revenge_drama', 'drama_tempo', 'ref_fta_bias'})
+_MONITOR_ONLY_FACTORS = frozenset({'revenge_drama', 'bpi_gap', 'drama_tempo', 'ref_fta_bias'})
 
 
 def default_model_params() -> dict[str, Any]:
@@ -719,6 +724,7 @@ def score_game(
     confirmed_starters_by_team: dict[str, set[str]] | None = None,
     sharp_market: dict[str, Any] | None = None,
     ref_profile: dict[str, Any] | None = None,
+    ats_league_ctx: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
   """Computes pre-game v3.0 ATS & O/U factor signals, calibrated probabilities, EV, CLV, and rationale."""
   gd = dict(g)
@@ -798,6 +804,30 @@ def score_game(
 
   # --- v2.0 ATS Factors (positive = favors HOME covering; negative = favors AWAY covering) ---
   # 1. ESPN BPI fair-margin gap (already incorporates pre-game roster/injury strength)
+  # 1a. 28-day Opponent- & 3PT-Luck-Adjusted Ridge Net Rating margin gap (100% self-computed, min 5 GP)
+  ats_ctx = ats_league_ctx if ats_league_ctx is not None else league_ctx
+  f_ridge = 0.0
+  min_gp = min(int(hh.get('gp') or 0), int(ah.get('gp') or 0))
+  ridge_margin_ats = mkt_margin
+  if ats_ctx and ats_ctx.get('ready') and has_box_hist and min_gp >= 5:
+    ats_exp_pace = ats_ctx['mu_pace'] + ats_ctx['pace_r'].get(home, 0.0) + ats_ctx['pace_r'].get(away, 0.0)
+    ats_h_pts = (
+        (ats_ctx['mu_eff'] + ats_ctx['off_r'].get(home, 0.0) + ats_ctx['def_r'].get(away, 0.0))
+        * ats_exp_pace
+        / 100.0
+    )
+    ats_a_pts = (
+        (ats_ctx['mu_eff'] + ats_ctx['off_r'].get(away, 0.0) + ats_ctx['def_r'].get(home, 0.0))
+        * ats_exp_pace
+        / 100.0
+    )
+    ridge_margin_ats = (ats_h_pts - ats_a_pts) + float(ats_ctx.get('hca', 1.4))
+    ramp = min_gp / (min_gp + 6.0)
+    raw_ridge_gap = (ridge_margin_ats - mkt_margin) * ramp
+    if abs(raw_ridge_gap) >= 0.8:
+      f_ridge = _clamp(raw_ridge_gap * 0.45, -3.0, 3.0)
+
+  # 1b. ESPN BPI fair-margin gap (monitor-only in v3.0 Option A; init_w=0.00)
   bpi_pct = gd.get('bpi_home_win_pct')
   f_bpi = _clamp((_prob_to_margin(float(bpi_pct)) - mkt_margin) * 0.55, -3.0, 3.0) if bpi_pct is not None else 0.0
 
@@ -869,6 +899,7 @@ def score_game(
   o_drama = float(drama_eval['ou_raw_over'])
 
   ats_raw = {
+      'ridge_net_gap': round(f_ridge, 2),
       'bpi_gap': round(f_bpi, 2),
       'three_pt_luck_fade': round(f_3p_luck, 2),
       'inflate_fade': round(f_fade, 2),
@@ -896,9 +927,22 @@ def score_game(
   elif mkt_total <= 219.0:
     o_reg = +_clamp((221.0 - mkt_total) * 0.48, 0.6, 3.2)
 
-  # 2. Modern NBA B2B tired-defense leak -> OVER
+  # 2. Schedule fatigue matrix: isolated 1-team B2B -> OVER defense leak;
+  #    both-teams B2B or non-B2B 3-in-4 cumulative heavy legs -> UNDER
   b2b_cnt = (1 if h_rest['is_b2b'] else 0) + (1 if a_rest['is_b2b'] else 0)
-  o_b2b_leak = +1.65 * b2b_cnt if b2b_cnt > 0 else (-0.40 if (h_rest['rest_days'] >= 2 and a_rest['rest_days'] >= 2) else 0.0)
+  t34_cnt = (1 if h_rest['three_in_four'] else 0) + (1 if a_rest['three_in_four'] else 0)
+  if b2b_cnt == 1 and t34_cnt == 0:
+    o_b2b_leak = +1.65
+  elif b2b_cnt == 1 and t34_cnt >= 1:
+    o_b2b_leak = +0.50
+  elif b2b_cnt == 2:
+    o_b2b_leak = -1.25
+  elif b2b_cnt == 0 and t34_cnt >= 1:
+    o_b2b_leak = -1.00 * min(t34_cnt, 2)
+  elif b2b_cnt == 0 and t34_cnt == 0 and h_rest['rest_days'] >= 2 and a_rest['rest_days'] >= 2:
+    o_b2b_leak = -0.40
+  else:
+    o_b2b_leak = 0.0
 
   # 3. Total line steam
   o_steam = _clamp((float(book_tot) - float(eff_open_tot)) * 0.65, -2.6, 2.6) if (eff_open_tot and book_tot) else 0.0
@@ -1193,7 +1237,19 @@ def score_game(
       ex_pts = min(abs(float(eff_open_sp)) - 9.0, 6.5) * 0.50
       open_f_fade = -ex_pts if float(eff_open_sp) < 0 else +ex_pts
     open_f_bpi = _clamp((_prob_to_margin(float(bpi_pct)) - open_mkt_m) * 0.55, -3.0, 3.0) if bpi_pct is not None else 0.0
-    early_raw = dict(ats_eff_raw, line_steam=0.0, inflate_fade=round(open_f_fade, 2), bpi_gap=round(open_f_bpi, 2))
+    open_f_ridge = 0.0
+    if ats_ctx and ats_ctx.get('ready') and has_box_hist and min_gp >= 5:
+      ramp = min_gp / (min_gp + 6.0)
+      open_ridge_gap = (ridge_margin_ats - open_mkt_m) * ramp
+      if abs(open_ridge_gap) >= 0.8:
+        open_f_ridge = _clamp(open_ridge_gap * 0.45, -3.0, 3.0)
+    early_raw = dict(
+        ats_eff_raw,
+        line_steam=0.0,
+        inflate_fade=round(open_f_fade, 2),
+        bpi_gap=round(open_f_bpi, 2),
+        ridge_net_gap=round(open_f_ridge, 2),
+    )
     early_contribs = {
         k: round(early_raw[k] * float(ats_w.get(k, ATS_FACTOR_META[k]['init_w'])), 2)
         for k in ATS_FACTOR_META
@@ -1718,6 +1774,7 @@ def run_walk_forward_and_predict(conn: sqlite3.Connection) -> dict[str, Any]:
 
     prior_hist, prior_box_records = _build_prior_team_history(completed_so_far)
     league_ctx = _fit_ridge_league_context(prior_box_records, target_date=et_date, half_life_days=18.0)
+    ats_league_ctx = _fit_ridge_league_context(prior_box_records, target_date=et_date, half_life_days=28.0)
     lg_fta_now = _mean(league_fta_hist) if len(league_fta_hist) >= 15 else 45.0
 
     day_preds: list[tuple[sqlite3.Row, dict[str, Any]]] = []
@@ -1740,6 +1797,7 @@ def run_walk_forward_and_predict(conn: sqlite3.Connection) -> dict[str, Any]:
           g, prior_hist, standings_map, game_inj_map, params,
           use_live_injuries=use_inj, roster_by_team=roster_by_team,
           league_ctx=league_ctx,
+          ats_league_ctx=ats_league_ctx,
           player_played_by_team=player_played_by_team,
           confirmed_starters_by_team=conf_starters,
           sharp_market=sharp_by_gid.get(str(g['game_id'])),
@@ -1758,6 +1816,7 @@ def run_walk_forward_and_predict(conn: sqlite3.Connection) -> dict[str, Any]:
             g_live, prior_hist, standings_map, live_injuries_by_team, params,
             use_live_injuries=True, roster_by_team=roster_by_team,
             league_ctx=league_ctx,
+            ats_league_ctx=ats_league_ctx,
             player_played_by_team=player_played_by_team,
             confirmed_starters_by_team=live_confirmed_starters,
             sharp_market=sharp_by_gid.get(str(g['game_id'])),
@@ -2044,6 +2103,7 @@ def run_walk_forward_and_predict(conn: sqlite3.Connection) -> dict[str, Any]:
                 g, prior_hist, standings_map, live_injuries_by_team, params,
                 use_live_injuries=True, roster_by_team=roster_by_team,
                 league_ctx=league_ctx,
+                ats_league_ctx=ats_league_ctx,
                 player_played_by_team=player_played_by_team,
                 confirmed_starters_by_team=live_confirmed_starters,
                 sharp_market=sharp_by_gid.get(str(g['game_id'])),
