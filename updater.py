@@ -486,6 +486,100 @@ def _snapshot_pregame_injuries(
   conn.commit()
 
 
+def _heal_locked_odds_from_ledger(conn: sqlite3.Connection, now_str: str) -> int:
+  """Restores games.close_spread_home/close_total/odds_locked_tw from non-VOID pick_ledger rows when mismatched."""
+  try:
+    rows = conn.execute(
+        """
+        SELECT game_id, market, line, locked_stamp
+        FROM pick_ledger
+        WHERE line IS NOT NULL AND (result IS NULL OR result != 'VOID')
+        """
+    ).fetchall()
+  except sqlite3.OperationalError:
+    return 0
+  if not rows:
+    return 0
+
+  frozen_by_gid: dict[str, dict[str, Any]] = {}
+  for r in rows:
+    entry = frozen_by_gid.setdefault(r['game_id'], {})
+    entry[r['market']] = float(r['line'])
+    if r['locked_stamp'] and not entry.get('stamp'):
+      entry['stamp'] = str(r['locked_stamp'])
+
+  healed = 0
+  for gid, fz in frozen_by_gid.items():
+    g = conn.execute(
+        """
+        SELECT status, home_score, away_score, close_spread_home, close_total, odds_locked_tw
+        FROM games WHERE game_id = ?
+        """,
+        (gid,),
+    ).fetchone()
+    if not g:
+      continue
+    cur_sp = g['close_spread_home']
+    cur_tot = g['close_total']
+    cur_stamp = str(g['odds_locked_tw'] or '')
+    fz_sp = fz.get('ATS')
+    fz_tot = fz.get('OU')
+    fz_stamp = str(fz.get('stamp') or '')
+
+    new_sp = fz_sp if fz_sp is not None else cur_sp
+    new_tot = fz_tot if fz_tot is not None else cur_tot
+    new_stamp = fz_stamp if fz_stamp else cur_stamp
+
+    sp_diff = (fz_sp is not None) and (cur_sp is None or abs(float(cur_sp) - float(fz_sp)) > 1e-6)
+    tot_diff = (fz_tot is not None) and (cur_tot is None or abs(float(cur_tot) - float(fz_tot)) > 1e-6)
+    stamp_diff = bool(fz_stamp and cur_stamp != fz_stamp)
+    if not (sp_diff or tot_diff or stamp_diff):
+      continue
+
+    if g['status'] == 'FINAL':
+      oc = espn.compute_outcomes(g['status'], g['home_score'], g['away_score'], new_sp, new_tot)
+      conn.execute(
+          """
+          UPDATE games SET
+            close_spread_home = ?,
+            close_total = ?,
+            odds_locked_tw = ?,
+            margin_home = ?,
+            total_points = ?,
+            ats_winner = ?,
+            ats_cover_margin = ?,
+            ou_result = ?,
+            ou_margin = ?,
+            updated_at = ?
+          WHERE game_id = ?
+          """,
+          (
+              new_sp, new_tot, new_stamp,
+              oc['margin_home'], oc['total_points'],
+              oc['ats_winner'], oc['ats_cover_margin'],
+              oc['ou_result'], oc['ou_margin'],
+              now_str, gid,
+          ),
+      )
+    else:
+      conn.execute(
+          """
+          UPDATE games SET
+            close_spread_home = ?,
+            close_total = ?,
+            odds_locked_tw = ?,
+            updated_at = ?
+          WHERE game_id = ?
+          """,
+          (new_sp, new_tot, new_stamp, now_str, gid),
+      )
+    healed += 1
+
+  if healed > 0:
+    conn.commit()
+  return healed
+
+
 def _recompute_team_ats_ou(conn: sqlite3.Connection, now_str: str) -> None:
   """Computes exact season ATS W-L-P and Over/Under records for all 30 teams from FINAL games."""
   agg: dict[str, dict[str, int]] = {
@@ -733,6 +827,10 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
             """
         ).fetchall()
     }
+    frozen_ledger_gids = {
+        r['game_id']
+        for r in conn.execute('SELECT DISTINCT game_id FROM pick_ledger').fetchall()
+    }
 
     end_et = today_et + dt.timedelta(days=3)
     done_dates = {
@@ -749,12 +847,11 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
 
     games_synced = 0
     odds_locked_cnt = 0
-    if eff_stage == 'final':
-      lock_stamp_tw = f'{cycle_date_str} {config.ODDS_CAPTURE_TW_TIME} 定盤'
-    else:
-      lock_stamp_tw = f'{today_tw_str} {config.EARLY_ODDS_CAPTURE_TW_TIME} 初盤'
+    final_stamp_tw = f'{cycle_date_str} {config.ODDS_CAPTURE_TW_TIME} 定盤'
+    early_stamp_tw = f'{today_tw_str} {config.EARLY_ODDS_CAPTURE_TW_TIME} 初盤'
+    cycle_date_obj = dt.date.fromisoformat(cycle_date_str)
 
-    is_pretipoff_clv_window = (not effective_update_odds) and ('05:00' <= hm_tw < '12:00')
+    is_pretipoff_clv_window = ('05:00' <= hm_tw < '12:00')
 
     for d_et in dates_to_fetch:
       ds = d_et.strftime('%Y-%m-%d')
@@ -777,23 +874,39 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
         has_locked_db_odds = bool(
             ex and (ex.get('close_spread_home') is not None or ex.get('close_total') is not None)
         )
+        ex_stamp = str(ex.get('odds_locked_tw') or '') if ex else ''
+        ex_cycle = pick_ledger.final_lock_cycle(ex_stamp)
+        tip_utc = pick_ledger._parse_utc(raw_g.get('tipoff_utc'))
+        is_final_locked = bool(
+            has_locked_db_odds
+            and (
+                raw_g['game_id'] in frozen_ledger_gids
+                or '歷史' in ex_stamp
+                or (
+                    ex_cycle is not None
+                    and (tip_utc is None or tip_utc < pick_ledger.next_final_capture(ex_cycle))
+                )
+            )
+        )
         # Capture pre-tipoff (06:40 TW) closing line strictly for CLV evaluation without altering 23:00 locked odds
         clv_sp = None
         clv_tot = None
         clv_ts = ''
-        if is_pretipoff_clv_window and raw_g['status'] == 'SCHEDULED' and has_locked_db_odds:
+        if is_pretipoff_clv_window and raw_g['status'] == 'SCHEDULED' and is_final_locked:
           if raw_g.get('close_spread_home') is not None or raw_g.get('close_total') is not None:
             clv_sp = raw_g.get('close_spread_home')
             clv_tot = raw_g.get('close_total')
             clv_ts = now_tw.strftime('%Y-%m-%d %H:%M')
 
         # Decide whether this game should capture/update odds right now:
+        # - Already final-locked / frozen in pick_ledger / archived games: NEVER overwrite locked odds!
         # - FINAL games missing DB odds (e.g. cold start from an older seed DB or a missed 23:00 cron):
         #   always backfill historical closing odds from ESPN without touching games that already have locked odds.
         # - Non-23:00 syncs (`not effective_update_odds`): NEVER fetch or overwrite locked odds on upcoming/live games.
-        # - 18:00 / 23:00 TW sync (`effective_update_odds`): update SCHEDULED games to tonight's line;
-        #   already-started/completed games with DB odds stay permanently frozen at their locked line!
-        if raw_g['status'] == 'FINAL' and not has_locked_db_odds:
+        # - 18:00 / 23:00 TW sync (`effective_update_odds`): update unlocked SCHEDULED games to tonight's line.
+        if is_final_locked:
+          want_odds = False
+        elif raw_g['status'] == 'FINAL' and not has_locked_db_odds:
           want_odds = True
         elif not effective_update_odds:
           want_odds = False
@@ -851,7 +964,13 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
             if eg['status'] != 'SCHEDULED':
               eg['odds_locked_tw'] = (ex.get('odds_locked_tw') if ex and ex.get('odds_locked_tw') else '歷史完賽封存盤')
             else:
-              eg['odds_locked_tw'] = lock_stamp_tw
+              eg_tip = pick_ledger._parse_utc(eg.get('tipoff_utc'))
+              is_tonight_final = bool(
+                  eff_stage == 'final'
+                  and eg_tip is not None
+                  and eg_tip < pick_ledger.next_final_capture(cycle_date_obj)
+              )
+              eg['odds_locked_tw'] = final_stamp_tw if is_tonight_final else early_stamp_tw
         else:
           # Re-enforce locked DB odds & recompute post-game ATS / O/U settlement against locked 23:00 lines
           if ex:
@@ -1046,7 +1165,8 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
     except Exception:  # pylint: disable=broad-except
       pass
 
-    # 5. Recompute 30-team ATS & O/U standings + Walk-Forward Self-Evolution + Predictions
+    # 5. Self-heal any lines drifted after 23:00 freeze, recompute 30-team ATS & O/U standings, replay & predict
+    odds_healed_cnt = _heal_locked_odds_from_ledger(conn, now_str)
     _recompute_team_ats_ou(conn, now_str)
     model_engine.run_walk_forward_and_predict(conn)
 
@@ -1075,6 +1195,7 @@ def sync_all(full_backfill: bool = False, update_odds: bool = False, odds_stage:
         'odds_updated': effective_update_odds,
         'odds_locked_cnt': odds_locked_cnt,
         'odds_backfilled_cnt': odds_backfilled_cnt,
+        'odds_healed_cnt': odds_healed_cnt,
         'duration_sec': dur,
         'model_version': snap['meta']['model_version'],
     }

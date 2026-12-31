@@ -4,6 +4,24 @@
   const NBA = window.NBA;
 
   function renderLedger(snap) {
+    function officialPickOf(g, mkt) {
+      const p = g.pred || {};
+      const fz = p.frozen && p.frozen[mkt];
+      if (fz) {
+        if (fz.tier === 'STRONG' || fz.tier === 'LEAN') {
+          return { side: fz.side, tier: fz.tier, result: fz.result, frozen: true };
+        }
+        return null;
+      }
+      const pick = mkt === 'ATS' ? p.ats_pick : p.ou_pick;
+      const res = mkt === 'ATS' ? p.ats_result : p.ou_result;
+      const tier = mkt === 'ATS' ? p.ats_tier : p.ou_tier;
+      if (pick && pick !== 'PASS' && res && (tier === 'STRONG' || tier === 'LEAN')) {
+        return { side: pick, tier, result: res, frozen: false };
+      }
+      return null;
+    }
+
     const finals = (snap.games || []).filter((g) => g.status === 'FINAL').slice().reverse();
     const dtSel = NBA.state.resultsDate;
     const fSel = NBA.state.resultsFilter;
@@ -20,8 +38,10 @@
       if (fSel === 'DOG_COVER' && !isDogCover) return false;
       if (fSel === 'OVER' && g.ou_result !== 'OVER') return false;
       if (fSel === 'UNDER' && g.ou_result !== 'UNDER') return false;
-      if (fSel === 'MODEL_WIN' && !(g.pred.ats_result === 'WIN' || g.pred.ou_result === 'WIN')) return false;
-      if (fSel === 'MODEL_LOSS' && !(g.pred.ats_result === 'LOSS' || g.pred.ou_result === 'LOSS')) return false;
+      const atsEff = officialPickOf(g, 'ATS');
+      const ouEff = officialPickOf(g, 'OU');
+      if (fSel === 'MODEL_WIN' && !((atsEff && atsEff.result === 'WIN') || (ouEff && ouEff.result === 'WIN'))) return false;
+      if (fSel === 'MODEL_LOSS' && !((atsEff && atsEff.result === 'LOSS') || (ouEff && ouEff.result === 'LOSS'))) return false;
       return true;
     });
 
@@ -62,14 +82,18 @@
         }
       }
 
+      const atsEff = officialPickOf(g, 'ATS');
+      const ouEff = officialPickOf(g, 'OU');
+      const resIcon = (r) => (r === 'WIN' ? '✅' : r === 'LOSS' ? '❌' : '➖');
+      const resCls = (r) => (r === 'WIN' ? 'ok' : r === 'LOSS' ? 'bad' : 'warn');
       const mBadges = [];
-      if (p.ats_pick !== 'PASS' && p.ats_result) {
-        const pickZh = p.ats_pick === 'HOME' ? h.zh : a.zh;
-        mBadges.push(`<span class="chip ${p.ats_result === 'WIN' ? 'ok' : p.ats_result === 'LOSS' ? 'bad' : 'warn'}">${p.ats_result === 'WIN' ? '✅' : '❌'} 讓分推${NBA.esc(pickZh)}</span>`);
+      if (atsEff && atsEff.result) {
+        const pickZh = atsEff.side === 'HOME' ? h.zh : a.zh;
+        mBadges.push(`<span class="chip ${resCls(atsEff.result)}">${resIcon(atsEff.result)} 讓分推${NBA.esc(pickZh)}</span>`);
       }
-      if (p.ou_pick !== 'PASS' && p.ou_result) {
-        const ouZh = p.ou_pick === 'OVER' ? '大分' : '小分';
-        mBadges.push(`<span class="chip ${p.ou_result === 'WIN' ? 'ok' : p.ou_result === 'LOSS' ? 'bad' : 'warn'}">${p.ou_result === 'WIN' ? '✅' : '❌'} 推${ouZh}</span>`);
+      if (ouEff && ouEff.result) {
+        const ouZh = ouEff.side === 'OVER' ? '大分' : '小分';
+        mBadges.push(`<span class="chip ${resCls(ouEff.result)}">${resIcon(ouEff.result)} 推${ouZh}</span>`);
       }
       if (!mBadges.length) mBadges.push('<span class="chip muted">⚖️ 觀望未出手</span>');
 
