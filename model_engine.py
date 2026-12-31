@@ -102,8 +102,8 @@ OU_FACTOR_META: dict[str, dict[str, Any]] = {
     },
     'injury_total': {
         'name_zh': '核心持球／得分手缺陣修正',
-        'desc_zh': '主力進攻發動機缺陣對團隊半場進攻效率之影響（大幅變盤時自動防重複折減）',
-        'init_w': 0.25,
+        'desc_zh': '主力進攻發動機缺陣對團隊半場進攻效率之影響（大幅變盤時自動防重複折減；保守初始權重 0.08 避免與盤口重複計價）',
+        'init_w': 0.08,
     },
     'drama_tempo': {
         'name_zh': '戰舊主飆分與宿敵節奏（觀察指標）',
@@ -191,7 +191,7 @@ def default_model_params() -> dict[str, Any]:
           {
               'id': 'sharp_pinnacle_guard',
               'title': 'v3.0 Pinnacle 銳利盤反向避雷護欄 (≥1.0 分)',
-              'rule': '即時比對全球低水銳利莊家 Pinnacle 去水公平盤（水錢 ~2.5%）：當推薦方向與 Pinnacle 銳利盤反向達 ≥1.0 分時，強制禁止升格強推並發出逆盤警示；同向 ≥0.5 分則標註銳利盤確認。',
+              'rule': '即時比對全球低水銳利莊家 Pinnacle 去水公平盤（水錢 ~2.5%）：當推薦方向與 Pinnacle 銳利盤反向達 ≥1.0 分時，強制禁止升格強推並發出逆盤警示；讓分盤採純避雷護欄（不啟用同向加分／跨莊強推），大小分保留同向確認與極端價差訊號。',
               'active': True,
           },
       ],
@@ -1079,6 +1079,7 @@ def score_game(
           ats_pick, ats_tier = 'PASS', 'PASS'
           ats_selective_promo = False
 
+      # ATS Pinnacle cross-check: reverse-contradiction guardrail only (no positive boost/dislocation)
       if ats_pick != 'PASS':
         align_ats = sharp_ats_home if ats_pick == 'HOME' else -sharp_ats_home
         sharp_check['ats_align'] = round(align_ats, 2)
@@ -1092,46 +1093,8 @@ def score_game(
               ats_tier = 'LEAN'
             else:
               ats_pick, ats_tier = 'PASS', 'PASS'
-        elif align_ats >= sharp_confirm_min:
-          sharp_check['ats_status'] = 'CONFIRM'
-          ats_boost = round(min(0.35, align_ats * 0.25), 2)
-          eff_ats_alpha = round(eff_ats_alpha + (ats_boost if eff_ats_alpha >= 0 else -ats_boost), 2)
-          ats_edge = round(abs(eff_ats_alpha), 2)
-          ats_agree_lean += 1
-          sharp_check['ats_boost'] = ats_boost
-          if ats_edge >= float(th['strong_ats']):
-            ats_tier = 'STRONG'
-            ats_selective_promo = False
         else:
           sharp_check['ats_status'] = 'NEUTRAL'
-      else:
-        # PASS game: check Watch-grade Sharp Confirmation Boost or Extreme Soft-vs-Sharp Dislocation
-        lean_side = 'HOME' if eff_ats_alpha >= 0 else 'AWAY'
-        align_lean = sharp_ats_home if lean_side == 'HOME' else -sharp_ats_home
-        if abs(eff_ats_alpha) >= 0.40 and align_lean >= sharp_confirm_min:
-          ats_boost = round(min(0.35, align_lean * 0.25), 2)
-          boosted_alpha = round(eff_ats_alpha + (ats_boost if eff_ats_alpha >= 0 else -ats_boost), 2)
-          boosted_edge = round(abs(boosted_alpha), 2)
-          if boosted_edge >= float(th['lean_ats']) and (ats_agree_lean + 1) >= min_agree:
-            eff_ats_alpha = boosted_alpha
-            ats_edge = boosted_edge
-            ats_agree_lean += 1
-            ats_pick = lean_side
-            ats_tier = 'STRONG' if ats_edge >= float(th['strong_ats']) else 'LEAN'
-            sharp_check['ats_status'] = 'CONFIRM'
-            sharp_check['ats_align'] = round(align_lean, 2)
-            sharp_check['ats_boost'] = ats_boost
-        if ats_pick == 'PASS' and abs(sharp_ats_home) >= sharp_disloc_min and (
-            eff_ats_alpha * sharp_ats_home >= 0 or abs(eff_ats_alpha) <= 0.35
-        ):
-          disloc_side = 'HOME' if sharp_ats_home > 0 else 'AWAY'
-          ats_pick = disloc_side
-          ats_tier = 'LEAN'
-          ats_edge = round(min(1.10, abs(sharp_ats_home) * 0.40), 2)
-          eff_ats_alpha = ats_edge if disloc_side == 'HOME' else -ats_edge
-          sharp_check['ats_status'] = 'DISLOCATION'
-          sharp_check['ats_align'] = round(abs(sharp_ats_home), 2)
-          sharp_check['ats_dislocation'] = True
 
     if pin_fair_tot is not None and book_tot is not None and float(book_tot) > 0:
       # >0 means Pinnacle expects HIGHER total than our DK line
